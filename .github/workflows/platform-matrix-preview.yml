@@ -1,12 +1,18 @@
-# Experimental platform trials (auto-start once when this workflow is uploaded, then manual reruns).
-# They do not modify the proven Windows x64 + Apple Silicon build.yml workflow.
-name: Audiobook QC - additional platforms PREVIEW (manual)
+# Experimental platform trials on each application update.
+# They do not modify or block the Windows x64 + Apple Silicon build workflow.
+name: Audiobook QC - additional platforms PREVIEW
 
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/platform-matrix-preview.yml'
+      - 'src/**'
+      - 'web/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+      - 'run.py'
+      - 'scripts/**'
   workflow_dispatch:
     inputs:
       windows_x64_run_id:
