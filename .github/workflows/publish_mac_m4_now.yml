@@ -1,7 +1,7 @@
-# Attach the verified Mac DMG from build #51 to a DRAFT release created by the owner
+# Attach the verified Mac DMG from build #53 to a DRAFT release created by the owner
 # through GitHub website. No POST /releases, no release publish, no rebuild.
 # Keeps existing Mac/Windows/Linux installers untouched.
-name: Publish AudiobookQC Quality 1.1 Mac M4 (no rebuild)
+name: Publish AudiobookQC Stage A Mac M4 (no rebuild)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aqc-publish-mac-m4-quality-1-1
+  group: aqc-publish-mac-m4-stage-a-rc2
   cancel-in-progress: false
 
 jobs:
@@ -22,9 +22,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: v1.1.0-rc.1
-      SOURCE_PREFIX: e0b0025
-      BUILD_NUMBER: '51'
+      RELEASE_TAG: v1.1.0-rc.2
+      SOURCE_PREFIX: 5c12e5c
+      BUILD_NUMBER: '53'
     steps:
       - name: Verify the owner-created draft exists BEFORE downloading 2 GB
         shell: bash
@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           # Must be created manually using Releases -> Draft a new release -> Save draft.
           if ! gh release view "$RELEASE_TAG" --repo "$GH_REPO" --json isDraft,tagName,targetCommitish > "$RUNNER_TEMP/aqc-draft.json"; then
-            echo 'AQC_DRAFT_NOT_ACCESSIBLE: create the draft release in GitHub UI first, tag v1.1.0-rc.1 and target main.' >&2
+            echo 'AQC_DRAFT_NOT_ACCESSIBLE: create the draft release in GitHub UI first, tag v1.1.0-rc.2 and target main.' >&2
             exit 1
           fi
           python - <<'PYDRAFT'
@@ -163,8 +163,8 @@ jobs:
           unsafe=[f for f in changed if not allowed(f)]
           if unsafe:
               print('AQC_SOURCE_CHANGED_SINCE_BUILD',*unsafe,sep='\n',flush=True)
-              raise SystemExit('Application sources changed after #51; refuse to mislabel old build.')
-          print('AQC_APPLICATION_SOURCE_IDENTICAL_TO_BUILD_51',flush=True)
+              raise SystemExit('Application sources changed after #53; refuse to mislabel old build.')
+          print('AQC_APPLICATION_SOURCE_IDENTICAL_TO_BUILD_53',flush=True)
           print('Only metadata/workflows modified:',changed,flush=True)
           PYSAFE
           remote_main=$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')
@@ -209,5 +209,5 @@ jobs:
           if not required<=assets.keys():
               raise SystemExit(f'AQC_UPLOAD_INCOMPLETE: missing {required-assets.keys()}')
           print('AQC_DRAFT_ASSETS_ATTACHED: verified DMG and checksum are attached',flush=True)
-          print('ACTION_REQUIRED: Open GitHub Releases -> edit draft v1.1.0-rc.1 -> Publish release',flush=True)
+          print('ACTION_REQUIRED: Open GitHub Releases -> edit draft v1.1.0-rc.2 -> Publish release',flush=True)
           PYAFTER
