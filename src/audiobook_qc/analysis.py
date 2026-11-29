@@ -441,9 +441,58 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
             "book_end_token": start+i2,
             "reason":reason,
         })
+    # Detect a manuscript gap BETWEEN adjacent finished time-parts. Stage A
+    # checked only the beginning and end of the whole recording, and suppressed
+    # outer opcodes at every internal 20-minute boundary. A missing phrase
+    # straddling a boundary could therefore disappear without any warning.
+    #
+    # The checkpoint cursor is the first not-yet-consumed manuscript token from
+    # the previous part. Compare it with the first RELIABLY matched manuscript
+    # token from this part, not with the approximate match_anchor offset.
+    # Small differences (1-2 words) occur naturally from ASR edge rounding;
+    # larger gaps are MANUAL REVIEW CANDIDATES, never proven narrator mistakes.
+    first_matched_token = start + first.a
+    boundary_gap = first_matched_token - cursor
+    if (cursor > 0 and prev_tail_words and votes >= 2 and quality >= 0.60
+            and first.b <= 12 and 3 <= boundary_gap <= 120):
+        missing = book_tokens[cursor:first_matched_token]
+        # Attach warning to the current part at the actual joint. The
+        # neighboring words remain included as evidence for the verifier.
+        joint = max(0.0, float(part_start))
+        near = max(joint, float(words[min(first.b,len(words)-1)]["start"]))
+        issues.append({
+            "kind": "omission", "severity": "review", "confidence": "low",
+            "boundary_candidate": True, "boundary_edge": "part_joint",
+            "start": joint, "end": near,
+            "spoken": "—",
+            "expected": " ".join(missing[:38]) + (" …" if len(missing)>38 else ""),
+            "missing_word_count": len(missing),
+            "book_start_token": cursor, "book_end_token": first_matched_token,
+            "before_anchor": " ".join(book_tokens[max(0,cursor-5):cursor]),
+            "after_anchor": " ".join(book_tokens[first_matched_token:first_matched_token+5]),
+            "reason": "На стыке соседних частей записи возможно пропущен текст рукописи. "
+                      "Это НЕ подтверждённая ошибка: прослушайте границу частей и проверьте исходник.",
+        })
+    elif (cursor > 0 and prev_tail_words and votes >= 2 and quality >= 0.60
+          and first.b <= 12 and boundary_gap > 120):
+        # A giant jump is more likely loss of synchronization than a genuine
+        # 120+-word silence. Preserve a warning without claiming an omission.
+        issues.append({
+            "kind": "uncertain", "severity": "review", "confidence": "low",
+            "boundary_candidate": True, "boundary_edge": "part_joint",
+            "start": max(0.0, float(part_start)),
+            "end": max(0.0, float(part_start)),
+            "spoken": "Смещение более 120 слов на стыке частей",
+            "expected": "Нужна ручная сверка рукописи и аудиозаписи",
+            "missing_word_count": boundary_gap,
+            "book_start_token": cursor, "book_end_token": first_matched_token,
+            "reason": "Возможна потеря синхронизации между двумя частями. "
+                      "Проверьте границу на слух; пропуск текста не доказан.",
+        })
+
     # Whole-recording boundaries require an explicit warning. For intermediate
-    # 20-minute chunks this would generate false omissions (the next part has
-    # the remaining words), so only the true start/end of the AUDIO are eligible.
+    # 20-minute chunks a whole-file trailing/leading warning would be noisy;
+    # the per-joint cursor test above reports material gaps instead.
     # This is a listening candidate even if GigaAM cannot prove silence.
     leading_end = start + first.a
     if (part_start <= 0.001 and cursor == 0 and leading_end >= 3
