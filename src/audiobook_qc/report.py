@@ -327,10 +327,15 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         table = _new_table(d,
             ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ПРИЧИНА ПРОВЕРКИ'),
             (2.2, 4.4, 4.4, 6.3))
-        for i, item in enumerate(needs_listening[:10], 1):
+        # Boundary warnings must not be hidden by the 10-item budget for
+        # routine unverified candidates; these indicate possible blind spots.
+        boundary_rows = [item for item in needs_listening if item.get('boundary_candidate')]
+        other_rows = [item for item in needs_listening if not item.get('boundary_candidate')]
+        shown = boundary_rows + other_rows[:10]
+        for i, item in enumerate(shown, 1):
             _append_reading(table, item, i)
-        if len(needs_listening)>10:
-            _p(d, f'Ещё {len(needs_listening)-10} кандидатов — в интерфейсе «Показывать сомнительные».',
+        if len(other_rows)>10:
+            _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные».',
                size=8.2, color='muted', before=3)
 
     if editorial:
