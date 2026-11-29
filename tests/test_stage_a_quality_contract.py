@@ -189,6 +189,67 @@ class BookMemoryAndWordTests(unittest.TestCase):
         self.root_patch.stop()
         self.temp.cleanup()
 
+    def test_unchecked_high_severity_never_crashes_counter(self):
+        candidates = [
+            {'kind':'replacement','severity':'high'},
+            {'kind':'replacement','severity':'high','dual_confirmed':None},
+            {'kind':'omission','severity':'high','dual_confirmed':False},
+            {'kind':'replacement','severity':'high','dual_confirmed':True},
+            {'kind':'sound_event','severity':'high','dual_confirmed':None},
+            {'kind':'repeat','severity':'review'},
+        ]
+        self.assertEqual(worker.count_high_priority(candidates,'dual-gigaam'),2)
+        self.assertEqual(worker.count_high_priority(candidates,'whisper-only'),5)
+
+    def test_web_counters_handle_unverified_high_issue(self):
+        unverified = dict(self.issue, id='unverified', dual_confirmed=None)
+        absent = dict(self.issue, id='absent')
+        absent.pop('dual_confirmed')
+        worker.write_json(worker.job_dir(self.pid)/'parts'/'part-001.json',
+            {'issues':[dict(self.issue),unverified,absent]})
+        summary=Bridge().get_project(self.pid)
+        self.assertEqual(summary['high_count'],1)
+        self.assertEqual(summary['repeat_count'],0)
+
+    def test_cached_first_part_completes_when_secondary_unconfirmed(self):
+        """Regression: 20-minute chunks can reach Word and completion after recovery.
+
+        No ASR model or real audio is used here.  The unconfirmed candidate
+        deliberately has no dual_confirmed key, as in production.
+        """
+        job=worker.load_job(self.pid)
+        job.update({'status':'error','processed_seconds':1200,'cursor':0,
+                    'quality_mode':'extended-v1','model':'medium',
+                    'audio_stored':'audio.mp3','text_stored':'text.docx'})
+        job['parts'][0]['status']='working'
+        worker.save_job(job)
+        for idx in range(10):
+            start=idx*120
+            worker.write_json(worker.job_dir(self.pid)/'chunks'/f'p001_c{idx:03d}.json',
+                {'start':start,'end':start+120,'words':[
+                    {'word':'Сегодня','start':start+5.,'end':start+5.5}],
+                 'acoustic':[]})
+        mismatch={'id':'unchecked','kind':'replacement','severity':'high',
+            'start':30.,'end':30.6,'spoken':'выключить',
+            'expected':'включить','rechecked':False,
+            'reason':'Требуется независимая перепроверка'}
+        from audiobook_qc import dual_engine, events, linguistics
+        with (patch.object(worker,'load_model',return_value=object()),
+              patch.object(worker,'source_text',return_value=MANUSCRIPT),
+              patch.object(worker,'compare',return_value=([mismatch],20,{'matched':1.0})),
+              patch.object(dual_engine,'load_secondary_model',return_value=object()),
+              patch.object(dual_engine,'verify_with_gigaam',side_effect=
+                  lambda model,audio,issues,duration,cut_audio,**kwargs:issues),
+              patch.object(events,'AudioEventDetector',return_value=object()),
+              patch.object(linguistics,'annotate_term_issues',return_value=None)):
+            worker.model_worker(self.pid)
+        updated=worker.load_job(self.pid)
+        self.assertEqual(updated['status'],'completed',updated.get('message'))
+        self.assertEqual(updated['parts'][0]['status'],'done')
+        self.assertEqual(updated['parts'][0]['high_count'],0)
+        self.assertTrue((worker.job_dir(self.pid)/'reports'/'Часть_001.docx').exists())
+        self.assertTrue((worker.job_dir(self.pid)/'reports'/'Полный_отчёт.docx').exists())
+
     def test_book_only_opt_in_and_clear(self):
         self.assertEqual(effective_severity(worker.all_issues(self.pid)[0]),'high')
         worker.remember_book_variant(self.pid,'j1')

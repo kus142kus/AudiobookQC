@@ -123,7 +123,7 @@ class Bridge:
                     and reviews.get(issue.get('id')) != 'false'
                     and (job.get('report_policy') != 'dual-gigaam'
                          or issue.get('kind') not in ('replacement', 'omission', 'extra', 'repeat')
-                         or issue.get('dual_confirmed')))
+                         or issue.get('dual_confirmed') is True))
 
         eligible = sum(int(p.get('independent_eligible',0)) for p in job.get('parts',[]))
         checked = sum(int(p.get('independent_checked',0)) for p in job.get('parts',[]))

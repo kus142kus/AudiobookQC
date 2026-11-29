@@ -241,6 +241,28 @@ def transcribe_chunk(model, wav: Path, offset: float, start: float, end: float) 
     return result
 
 
+
+def count_high_priority(issues: list[dict], report_policy: str | None) -> int:
+    """Count verified high-priority findings without leaking None into sum().
+
+    In dual-model mode an unchecked speech disagreement may have
+    severity='high' but no dual_confirmed key at all.  A chained ``and/or``
+    expression can evaluate to None; summing those results crashed the job
+    after its first processed part (TypeError: int + NoneType).
+    """
+    speech_kinds = frozenset(('replacement', 'omission', 'extra', 'repeat'))
+    count = 0
+    for issue in issues:
+        if issue.get('severity') != 'high':
+            continue
+        if (report_policy == 'dual-gigaam'
+                and issue.get('kind') in speech_kinds
+                and issue.get('dual_confirmed') is not True):
+            continue
+        count += 1
+    return count
+
+
 def model_worker(pid: str):
     stop_flag = STOP_FLAGS.setdefault(pid, threading.Event())
     try:
@@ -409,11 +431,7 @@ def model_worker(pid: str):
             job["cursor"] = cursor
             part["status"] = "done"
             part["issue_count"] = len(issues)
-            part["high_count"] = sum(
-                i["severity"] == "high" and (
-                    i.get("kind") not in ("replacement", "omission", "extra", "repeat")
-                    or job.get('report_policy') != 'dual-gigaam'
-                    or i.get('dual_confirmed')) for i in issues)
+            part["high_count"] = count_high_priority(issues, job.get('report_policy'))
             part["alignment"] = alignment
             part['independent_eligible'] = sum(bool(i.get('verification_eligible')) for i in issues)
             part['independent_checked'] = sum(bool(i.get('dual_checked')) for i in issues)
