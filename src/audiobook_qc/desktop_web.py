@@ -93,11 +93,15 @@ class Bridge:
         filtered = []
         for issue in issues:
             if not uncertain:
-                if effective_severity(issue) != "high" and issue.get("kind") not in ("sound_event","hum","hiss","click","level_jump","stress","intonation"):
+                if issue.get('project_variant_allowed'):
+                    continue
+                if effective_severity(issue) != "high" and not issue.get('boundary_candidate') and issue.get('verification_skip') != 'budget' and issue.get("kind") not in ("sound_event","hum","hiss","click","level_jump","stress","intonation"):
                     continue
                 if (job.get("report_policy") == "dual-gigaam"
                         and issue.get("kind") in ("replacement", "omission", "extra", "repeat")
-                        and not issue.get("dual_confirmed")):
+                        and not issue.get("dual_confirmed")
+                        and not issue.get('boundary_candidate')
+                        and issue.get('verification_skip') != 'budget'):
                     continue
                 if reviews.get(issue.get("id")) == "false":
                     continue
@@ -106,6 +110,9 @@ class Bridge:
                              "kind": issue.get("kind", "uncertain"),
                              "spoken": issue.get("spoken", ""), "expected": issue.get("expected", ""),
                              "reason": issue.get("reason", ""),
+                             "context": issue.get('book_context',''),
+                             "boundary": bool(issue.get('boundary_candidate')),
+                             "verification_skip": issue.get('verification_skip',''),
                              "review": reviews.get(issue["id"], "todo"),
                              "confirmed": bool(issue.get("dual_confirmed"))})
         parts = [{"index": p["index"], "start": fmt_time(p["start"]),
@@ -118,6 +125,9 @@ class Bridge:
                          or issue.get('kind') not in ('replacement', 'omission', 'extra', 'repeat')
                          or issue.get('dual_confirmed')))
 
+        eligible = sum(int(p.get('independent_eligible',0)) for p in job.get('parts',[]))
+        checked = sum(int(p.get('independent_checked',0)) for p in job.get('parts',[]))
+        deferred = sum(int(p.get('independent_deferred',0)) for p in job.get('parts',[]))
         return {"id": pid, "name": job.get("audio_name", ""),
                 "text_name": job.get("text_name", ""), "status": job.get("status", "ready"),
                 "message": job.get("message", ""), "duration": job.get("duration", 0),
@@ -126,6 +136,11 @@ class Bridge:
                 "processed_label": fmt_time(job.get("processed_seconds", 0)),
                 "model": job.get("model", ""), "part_minutes": job.get("part_minutes", 20),
                 "report_policy": job.get("report_policy", ""),
+                "verification_mode": job.get('verification_mode','fast'),
+                "independent_eligible": eligible,
+                "independent_checked": checked,
+                "independent_deferred": deferred,
+                "book_variants": len(worker.get_book_rules(pid).get('allowed', [])),
                 "parts": parts, "issues": filtered, "all_count": len(issues),
                 "high_count": sum(selected_high(x) for x in issues),
                 "repeat_count": sum(x.get("kind") == 'repeat' and selected_high(x) for x in issues)}
@@ -144,8 +159,10 @@ class Bridge:
         chosen = self.window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=False, file_types=filt)
         return str(chosen[0]) if chosen else ""
 
-    def new_project(self, audio: str, manuscript: str, minutes: int, glossary: str = ""):
-        pid = create_project(Path(audio), Path(manuscript), part_minutes=int(minutes), glossary_text=glossary)
+    def new_project(self, audio: str, manuscript: str, minutes: int,
+                    glossary: str = "", verification_mode: str = 'thorough'):
+        pid = create_project(Path(audio), Path(manuscript), part_minutes=int(minutes),
+                             glossary_text=glossary, verification_mode=verification_mode)
         # Start in background without blocking the UI.
         worker.start(pid)
         return pid
@@ -171,17 +188,26 @@ class Bridge:
         delete_saved_project(pid)
         return True
 
-    def review(self, pid: str, issue_id: str, status: str):
-        if status not in ("fixed", "false", "todo"):
-            raise ValueError("Недопустимый статус")
-        if issue_id not in {issue["id"] for issue in worker.all_issues(pid)}:
-            raise ValueError("Замечание больше недоступно")
-        path = worker.job_dir(pid) / "reviews.json"
+    def review(self, pid: str, issue_id: str, status: str, remember: bool = False):
+        if status not in ('fixed', 'false', 'todo'):
+            raise ValueError('Недопустимый статус')
+        selected = next((item for item in worker.all_issues(pid)
+                         if item['id'] == issue_id), None)
+        if selected is None:
+            raise ValueError('Замечание больше недоступно')
+        if remember:
+            if status != 'false' or selected.get('kind') != 'replacement':
+                raise ValueError('Запоминать можно только допустимый вариант замены слов')
+            worker.remember_book_variant(pid, issue_id)
+        path = worker.job_dir(pid) / 'reviews.json'
         reviews = worker.read_json(path, {})
         reviews[issue_id] = status
         worker.write_json(path, reviews)
         worker.refresh_reports(pid)
         return True
+
+    def clear_variants(self, pid: str):
+        return worker.clear_book_variants(pid)
 
     def regenerate_reports(self, pid: str):
         """Reformat existing processed parts using current rules, without ASR."""
@@ -191,7 +217,13 @@ class Bridge:
 
     def add_missed_error(self, pid: str, position: float, spoken: str, expected: str):
         item = worker.add_manual_finding(pid, position, spoken, expected)
-        return {'id': item['id'], 'time': fmt_time(item['start'])}
+        job=worker.load_job(pid)
+        on_completed_part=any(part.get('status')=='done' and
+                (part['start']<=item['start']<part['end'] or
+                 (part['index']==len(job['parts']) and item['start']==part['end']))
+                for part in job['parts'])
+        return {'id': item['id'], 'time': fmt_time(item['start']),
+                'word_updated': on_completed_part}
 
     def open_reports(self, pid: str):
         worker.load_job(pid)

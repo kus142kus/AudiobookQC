@@ -29,6 +29,16 @@ HF_REVISION = 'cec030b4c4f35d928e4a9044a3bdb29ebd499fac'
 # Model checksum published by the upstream project's load_model implementation.
 GIGAAM_MD5 = '367074d6498f426d960b25f49531cf68'
 MAX_DUAL_RECHECKS_PER_PART = 28
+# Explicit accuracy/speed tradeoff for NEW jobs. Previously existing projects
+# without a mode retain the legacy bounded budget for safe resume.
+VERIFICATION_MODES = {'fast': 28, 'thorough': 96, 'maximum': None}
+
+
+def budget_for_mode(mode: str | None) -> int | None:
+    if mode not in VERIFICATION_MODES:
+        return MAX_DUAL_RECHECKS_PER_PART
+    return VERIFICATION_MODES[mode]
+
 MAX_CLIP_SECONDS = 23.0  # Official transcribe() accepts up to 25 seconds.
 
 
@@ -325,7 +335,9 @@ def contains_repeat(transcript: str) -> bool:
 
 def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: float,
                         cut_audio: Callable, *, decoder=None, should_stop=None,
-                        budget: int = MAX_DUAL_RECHECKS_PER_PART) -> list[dict]:
+                        budget: int | None = MAX_DUAL_RECHECKS_PER_PART,
+                        cached: dict[str, dict] | None = None,
+                        on_result: Callable | None = None) -> list[dict]:
     """Independent, bounded recheck. Does not re-transcribe whole audiobook.
 
     decoder injected for tests; production calls GigaAM.transcribe(short_wav).
@@ -363,11 +375,16 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
     for i, item in enumerate(result):
         score = priority(item)
         if score is not None:
+            item['verification_eligible'] = True
             ranked.append((-score, float(item.get('start', 0)), i))
+        else:
+            item['verification_eligible'] = False
+            item['verification_skip'] = 'formal_variant' if (item.get('kind') == 'replacement' and
+                pronunciation_equivalence(item.get('spoken', ''), item.get('expected', ''))) else 'not_speech_candidate'
     # Do not starve structural mistakes with many one-word ASR differences:
     # cap the single-word replacement share at about half the budget.
     ranked.sort()
-    cap = min(max(0, budget), MAX_DUAL_RECHECKS_PER_PART)
+    cap = len(ranked) if budget is None else min(max(0, int(budget)), len(ranked))
     single_limit = max(1, (cap + 1)//2) if cap else 0
     chosen = []
     singles = 0
@@ -385,30 +402,50 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
     # Unused capacity may be spent on additional significant substitutions.
     if len(chosen) < cap:
         chosen.extend([i for _, _, i in ranked if i not in chosen][:cap-len(chosen)])
+    selected = set(chosen)
+    for _, _, i in ranked:
+        if i not in selected:
+            result[i]['verification_skip'] = 'budget'
     to_verify = sorted(chosen, key=lambda i: float(result[i].get('start', 0)))
+    # Persisted per-issue results can be reused after Pause/Resume.
+    cached = cached or {}
+    # The same 23-second crop can independently assess several differences.
+    # Transcribe each 12-second bucket once: maximum mode must not decode 100
+    # nearly identical clips for a crowded 20-minute chapter.
+    clip_cache: dict[int, str] = {}
     for i in to_verify:
         if should_stop and should_stop():
             break
         issue = result[i]
+        previous = cached.get(str(issue.get('id', '')))
+        if previous is not None and previous.get('id') == issue.get('id') and previous.get('dual_checked'):
+            result[i] = dict(previous)
+            result[i]['verification_eligible'] = True
+            continue
         midpoint = (float(issue['start']) + float(issue['end'])) / 2
-        start = max(0.0, midpoint - 10.0)
+        bucket = max(0, int(midpoint // 12.0))
+        start = max(0.0, min(max(0.0,float(duration) - MAX_CLIP_SECONDS), bucket * 12.0 - 5.0))
         end = min(float(duration), start + MAX_CLIP_SECONDS)
         if end <= start + 0.25:
             continue
         try:
-            with tempfile.TemporaryDirectory(prefix='aqc-dual-') as tmp:
-                clip = Path(tmp) / 'independent.wav'
-                cut_audio(audio, start, end - start, clip)
-                transcription = (decoder(second_model, clip) if decoder
-                                 else second_model.transcribe(str(clip)))
-            secondary_text = extract_transcription_text(transcription)
-            if not secondary_text:
-                raise ValueError('Вторая модель не распознала речь в проверяемом фрагменте')
-            result[i] = classify_independent(issue, secondary_text)
+            if bucket not in clip_cache:
+                with tempfile.TemporaryDirectory(prefix='aqc-dual-') as tmp:
+                    clip = Path(tmp) / 'independent.wav'
+                    cut_audio(audio, start, end - start, clip)
+                    transcription = (decoder(second_model, clip) if decoder
+                                     else second_model.transcribe(str(clip)))
+                secondary_text = extract_transcription_text(transcription)
+                if not secondary_text:
+                    raise ValueError('Вторая модель не распознала речь в проверяемом фрагменте')
+                clip_cache[bucket] = secondary_text
+            result[i] = classify_independent(issue, clip_cache[bucket])
         except Exception as exc:
             # Do not erase evidence or fake independent agreement.
             issue.update({'severity': 'review', 'confidence': 'low',
                           'rechecked': False, 'dual_checked': False,
                           'reason': f'Независимая проверка не выполнена ({type(exc).__name__}). '
                                     'Предупреждение сохранено в полном журнале.'})
+        if on_result is not None and result[i].get('dual_checked'):
+            on_result(result[i])
     return result

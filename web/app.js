@@ -22,7 +22,7 @@ async function refreshProject(){if(!state.id||state.busy)return;try{const p=awai
 function renderProject(p){
  const main=$('main'),scroll=main.scrollTop;
  $('projectTitle').textContent=p.name;
- $('projectSubtitle').textContent=`Текст: ${p.text_name} · ${p.duration_label} · Две локальные модели · Отчёт каждые ${p.part_minutes} мин`;
+ $('projectSubtitle').textContent=`Текст: ${p.text_name} · ${p.duration_label} · Режим: ${({fast:'Быстрая',thorough:'Тщательная',maximum:'Максимальная'})[p.verification_mode]||'Быстрая'} · Отчёт каждые ${p.part_minutes} мин`;
  $('projectEyebrow').textContent='ПРОЕКТ #'+p.id.slice(0,8).toUpperCase();
  $('statusBadge').textContent=statuses[p.status]||p.status;
  $('progressTitle').textContent=p.status==='completed'?'Анализ завершён':p.status==='paused'?'Проверка приостановлена':'Ход проверки';
@@ -33,6 +33,7 @@ function renderProject(p){
  const done=p.parts.filter(x=>x.status==='done').length;
  $('progressParts').textContent=`${done} / ${p.parts.length} частей`;
  $('readyParts').textContent=`${done}/${p.parts.length}`;
+ $('verificationCoverage').textContent=`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
  $('issueCount').textContent=p.all_count;$('priorityCount').textContent=p.high_count;$('repeatCount').textContent=p.repeat_count;
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
  $('finalReportBtn').classList.toggle('hidden',p.status!=='completed');
@@ -49,6 +50,8 @@ function renderIssues(issues){
  const selected=issues.find(x=>x.id===state.selected);
  $('issueDetail').classList.toggle('hidden',!selected);
  if(selected){$('selectedTime').textContent=selected.time;$('spokenText').textContent=selected.spoken||'—';$('expectedText').textContent=selected.expected||'—';$('issueReason').textContent=selected.reason||'Требует прослушивания';
+ $('issueContext').textContent=selected.context?'По рукописи: '+selected.context:'';
+ $('rememberVariant').disabled=selected.kind!=='replacement';
  $('markFixed').disabled=selected.review==='fixed';$('markFalse').disabled=selected.review==='false';}
 }
 function parseTimecode(value){
@@ -63,14 +66,14 @@ async function saveMissing(){
  try{
    const seconds=parseTimecode(time);
    if(!spoken||!expected)throw Error('Заполни оба варианта текста.');
-   await invoke('add_missed_error',state.id,seconds,spoken,expected);
+   const answer=await invoke('add_missed_error',state.id,seconds,spoken,expected);
    $('missingForm').classList.add('hidden');$('missingTime').value='';$('missingSpoken').value='';$('missingExpected').value='';
-   notify('Замечание сохранено и добавлено в Word-отчёт.');await refreshProject();
+   notify(answer.word_updated?'Замечание сохранено и добавлено в готовый Word.':'Замечание сохранено. Оно попадёт в Word после завершения этой части.');await refreshProject();
  }catch(err){notify(err.message||err)}
 }
 async function choose(kind){try{const path=await invoke('pick_file',kind);if(path){state[kind]=path;$(kind==='audio'?'audioLabel':'textLabel').textContent=shortName(path)}}catch(e){notify(e.message||e)}}
 async function chooseFolder(){try{const pair=await invoke('pick_folder');if(!pair)return;state.audio=pair.audio;state.text=pair.text;$('audioLabel').textContent=shortName(pair.audio);$('textLabel').textContent=shortName(pair.text)}catch(e){notify(e.message||e)}}
-async function create(){if(!state.audio||!state.text)return notify('Выбери аудиозапись и рукопись.');if(state.busy)return;state.busy=true;const btn=$('createBtn');btn.disabled=true;btn.textContent='Создаём проект…';try{const id=await invoke('new_project',state.audio,state.text,+$('minutes').value,$('glossary').value);await refreshProjects();await openProject(id)}catch(e){notify('Не удалось начать проверку: '+(e.message||e))}finally{state.busy=false;btn.disabled=false;btn.innerHTML='Начать проверку <span>→</span>'}}
+async function create(){if(!state.audio||!state.text)return notify('Выбери аудиозапись и рукопись.');if(state.busy)return;state.busy=true;const btn=$('createBtn');btn.disabled=true;btn.textContent='Создаём проект…';try{const id=await invoke('new_project',state.audio,state.text,+$('minutes').value,$('glossary').value,$('verificationMode').value);await refreshProjects();await openProject(id)}catch(e){notify('Не удалось начать проверку: '+(e.message||e))}finally{state.busy=false;btn.disabled=false;btn.innerHTML='Начать проверку <span>→</span>'}}
 async function updateJob(operation){if(!state.id)return;try{await invoke(operation,state.id);await refreshProject()}catch(e){notify(e.message||e)}}
 async function removeProject(pid){const project=state.projects.find(p=>p.id===pid);if(!project)return;
  if(isRunning(project.status))return notify('Сначала приостановите проверку и дождитесь полной остановки.');
@@ -81,7 +84,13 @@ async function openReports(){try{await invoke('open_reports',state.id)}catch(e){
 async function selectIssue(id){state.selected=id;renderIssues(state.project.issues);$('playBtn').disabled=true;$('playBtn').textContent='Подготовка аудио…';$('timeline').value=0;
  try{state.clip=await invoke('load_clip',state.id,id);applyPlayer(state.clip);$('playBtn').disabled=false;$('playBtn').textContent='▶ Слушать';}
  catch(e){$('playBtn').disabled=false;$('playBtn').textContent='▶ Слушать';notify('Не удалось подготовить фрагмент: '+(e.message||e))}}
-async function markIssue(status){if(!state.selected)return;try{await invoke('review',state.id,state.selected,status);await refreshProject()}catch(e){notify(e.message||e)}}
+async function markIssue(status, remember=false){if(!state.selected)return;try{
+ if(remember&&!confirm('Запомнить эту пару слов как допустимую только для данной книги? Другие книги не изменятся.'))return;
+ await invoke('review',state.id,state.selected,status,remember);await refreshProject();
+ if(remember)notify('Вариант запомнен только в этой книге. При необходимости нажми «Сбросить».');
+ }catch(e){notify(e.message||e)}}
+async function clearBookVariants(){if(!state.id||!confirm('Очистить все запомненные варианты этой книги?'))return;
+ try{await invoke('clear_variants',state.id);await refreshProject();notify('Запомненные варианты книги очищены.')}catch(e){notify(e.message||e)}}
 function applyPlayer(p){if(!p||!p.loaded)return;state.clip=p;$('playBtn').textContent=p.playing?'Ⅱ Пауза':'▶ Слушать';$('timeline').max=Math.max(1,p.duration);$('timeline').value=Math.min(p.position,p.duration);$('playerTime').textContent=`${formatSeconds(p.position)} / ${formatSeconds(p.duration)}`}
 async function playPause(){if(!state.clip||!state.clip.loaded)return;try{applyPlayer(await invoke('toggle_play'))}catch(e){notify(e.message||e)}}
 async function seekTo(seconds){if(!state.clip||!state.clip.loaded)return;try{applyPlayer(await invoke('seek',seconds))}catch(e){notify(e.message||e)}}
@@ -96,6 +105,7 @@ $('issues').addEventListener('click',e=>{const issue=e.target.closest('[data-iss
 $('prevPage').onclick=()=>{state.page=Math.max(0,state.page-1);renderIssues(state.project.issues)};
 $('nextPage').onclick=()=>{state.page++;renderIssues(state.project.issues)};
 $('showAll').onchange=e=>{state.all=e.target.checked;state.page=0;refreshProject()};
+$('rememberVariant').onclick=()=>markIssue('false',true);$('clearVariants').onclick=clearBookVariants;
 $('markFixed').onclick=()=>markIssue('fixed');$('markFalse').onclick=()=>markIssue('false');$('markTodo').onclick=()=>markIssue('todo');
 $('missingToggle').onclick=()=>{$('missingForm').classList.toggle('hidden')};
 $('missingCancel').onclick=()=>{$('missingForm').classList.add('hidden')};

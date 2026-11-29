@@ -12,9 +12,10 @@ import tempfile
 import threading
 import traceback
 
-from .analysis import compare, tokenize, detect_unscripted_profanity
+from .analysis import compare, tokenize, detect_unscripted_profanity, attach_sentence_context
 from .acoustics import inspect_wav
 from .report import generate_report
+from .book_rules import apply_book_rules, pair_key
 
 CHUNK_SECONDS = 120
 OVERLAP_SECONDS = 4.0
@@ -67,6 +68,43 @@ def read_json(path: Path, default=None):
     if not path.exists():
         return default
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def get_book_rules(pid: str) -> dict:
+    data = read_json(job_dir(pid) / 'book_rules.json', {'allowed': []})
+    if not isinstance(data, dict) or not isinstance(data.get('allowed'), list):
+        return {'allowed': []}
+    return data
+
+
+def remember_book_variant(pid: str, issue_id: str) -> bool:
+    """Store only an EXPLICIT choice by this book's listener (not ML training)."""
+    with STATE_LOCK:
+        selected = next((x for x in all_issues(pid) if x.get('id') == issue_id), None)
+        if selected is None or selected.get('kind') != 'replacement':
+            raise ValueError('Можно запомнить только подтверждённый вариант замены слов')
+        expected, spoken = selected.get('expected', ''), selected.get('spoken','')
+        if not expected.strip() or not spoken.strip() or pair_key(expected,spoken).split('\x00')[0] == pair_key(expected,spoken).split('\x00')[1]:
+            raise ValueError('Недопустимый вариант для словаря книги')
+        data = get_book_rules(pid)
+        known = {pair_key(x['expected'],x['spoken']) for x in data['allowed'] if isinstance(x,dict) and 'expected' in x and 'spoken' in x}
+        if pair_key(expected,spoken) not in known:
+            data['allowed'].append({'expected': expected, 'spoken': spoken})
+            write_json(job_dir(pid) / 'book_rules.json', data)
+    refresh_reports(pid)
+    return True
+
+
+def clear_book_variants(pid: str) -> bool:
+    with STATE_LOCK:
+        load_job(pid)
+        write_json(job_dir(pid) / 'book_rules.json', {'allowed': []})
+    refresh_reports(pid)
+    return True
+
+
+def rule_applied_issues(pid: str, issues: list[dict]) -> list[dict]:
+    return apply_book_rules(issues, get_book_rules(pid))
 
 
 def valid_chunk_checkpoint(data, start: float, end: float) -> bool:
@@ -304,7 +342,11 @@ def model_worker(pid: str):
                 save_job(job)
             # Part completed: emit its report IMMEDIATELY, no waiting for other parts.
             previous = read_json(job_dir(pid) / "parts" / f"part-{part['index']-1:03d}.json", {}) if part["index"] > 1 else {}
-            issues, new_cursor, alignment = compare(doc, part_words, cursor, previous.get("tail_words", []))
+            issues, new_cursor, alignment = compare(
+                doc, part_words, cursor, previous.get("tail_words", []),
+                part_start=part['start'], part_end=part['end'], total_duration=job['duration'],
+                is_final_part=(part['index'] == len(job['parts'])))
+            attach_sentence_context(raw_manuscript, issues)
             if quality_on:
                 from .linguistics import annotate_term_issues
                 annotate_term_issues(issues, raw_manuscript, glossary)
@@ -317,9 +359,29 @@ def model_worker(pid: str):
             # Verify important textual disagreements on a different audio crop.
             # This deliberately favours fewer false alarms over a large noisy list.
             if job.get('report_policy') == 'dual-gigaam':
-                from .dual_engine import verify_with_gigaam
+                from .dual_engine import verify_with_gigaam, budget_for_mode
+                # The per-candidate cache makes long Maximum verification safe
+                # to pause/resume without paying the same GigaAM work again.
+                verify_mode = job.get('verification_mode', 'fast')
+                signature = hashlib.sha256(json.dumps(
+                    [(x.get('id'),x.get('expected'),x.get('spoken')) for x in issues],
+                    ensure_ascii=False).encode()).hexdigest()
+                verify_path = job_dir(pid) / 'parts' / f'verify-{part["index"]:03d}.json'
+                try:
+                    saved_verify = read_json(verify_path, {})
+                    if not isinstance(saved_verify, dict) or not isinstance(saved_verify.get('entries', {}), dict):
+                        saved_verify = {}
+                except (ValueError, OSError, TypeError):
+                    saved_verify = {}
+                if saved_verify.get('signature') != signature or saved_verify.get('mode') != verify_mode:
+                    saved_verify = {'signature': signature, 'mode': verify_mode, 'entries': {}}
+                def on_result(item):
+                    saved_verify['entries'][item['id']] = item
+                    write_json(verify_path, saved_verify)
                 issues = verify_with_gigaam(verifier, audio, issues, job['duration'],
-                                             cut_audio, should_stop=stop_flag.is_set)
+                    cut_audio, should_stop=stop_flag.is_set,
+                    budget=budget_for_mode(verify_mode),
+                    cached=saved_verify['entries'], on_result=on_result)
             else:
                 from .verification import recheck_issues
                 issues = recheck_issues(model, audio, issues, job['duration'], cut_audio,
@@ -340,7 +402,7 @@ def model_worker(pid: str):
                                    "cursor_after":new_cursor, "token_count":len(part_words)})
             reviews = read_json(job_dir(pid) / "reviews.json", {})
             report_path = job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx"
-            visible = issues + _manual_for_part(pid, part['start'], part['end'],
+            visible = rule_applied_issues(pid, issues) + _manual_for_part(pid, part['start'], part['end'],
                                                     part['index'] == len(job['parts']))
             generate_report(report_path, job, visible, part["start"], part["end"], reviews=reviews)
             cursor = new_cursor
@@ -353,6 +415,9 @@ def model_worker(pid: str):
                     or job.get('report_policy') != 'dual-gigaam'
                     or i.get('dual_confirmed')) for i in issues)
             part["alignment"] = alignment
+            part['independent_eligible'] = sum(bool(i.get('verification_eligible')) for i in issues)
+            part['independent_checked'] = sum(bool(i.get('dual_checked')) for i in issues)
+            part['independent_deferred'] = sum(i.get('verification_skip') == 'budget' for i in issues)
             job["message"] = f"Отчёт для части {part['index']} готов и доступен для скачивания"
             save_job(job)
         all_issues = []
@@ -360,7 +425,7 @@ def model_worker(pid: str):
             all_issues.extend(read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[]))
         all_issues.extend(manual_issues(pid))
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx", job,
-                        all_issues, 0, job["duration"], final=True,
+                        rule_applied_issues(pid, all_issues), 0, job["duration"], final=True,
                         reviews=read_json(job_dir(pid) / "reviews.json", {}))
         job["status"] = "completed"
         job["processed_seconds"] = job["duration"]
@@ -462,7 +527,7 @@ def all_issues(pid: str) -> list[dict]:
         f = job_dir(pid) / "parts" / f"part-{part['index']:03d}.json"
         result.extend(read_json(f, {}).get("issues", []))
     result.extend(manual_issues(pid))
-    return sorted(result, key=lambda x: (float(x.get('start', 0)), x.get('id', '')))
+    return sorted(rule_applied_issues(pid, result), key=lambda x: (float(x.get('start', 0)), x.get('id', '')))
 
 
 def refresh_reports(pid: str):
@@ -473,7 +538,7 @@ def refresh_reports(pid: str):
             continue
         issues = read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[])
         generate_report(job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx",
-                        job, issues + _manual_for_part(pid, part['start'], part['end'],
+                        job, rule_applied_issues(pid, issues) + _manual_for_part(pid, part['start'], part['end'],
                                 part['index'] == len(job['parts'])),
                         part["start"], part["end"], reviews=reviews)
     if job["status"] == "completed":

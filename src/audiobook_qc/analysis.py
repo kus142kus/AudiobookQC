@@ -60,23 +60,12 @@ def match_anchor(book: list[str], spoken: list[str], cursor: int) -> tuple[int, 
 
 
 def weak_ending_change(before: list[str], after: list[str]) -> bool:
-    if len(before) != 1 or len(after) != 1:
-        return False
-    a, b = normalize(before[0]), normalize(after[0])
-    if a == b:
-        return True
-    if a in IMPORTANT_SHORT or b in IMPORTANT_SHORT:
-        return False
-    shared = 0
-    for x, y in zip(a, b):
-        if x != y:
-            break
-        shared += 1
-    # Suppress very close endings only; do not suppress 'автор/авторы' or
-    # 'цивилизованный/цивилизационный' (could change number or meaning).
-    if len(a) >= 7 and len(b) >= 7 and shared >= min(len(a), len(b)) - 2 and abs(len(a)-len(b)) <= 1:
-        return True
-    return False
+    """Only suppress identical spellings; never infer semantic equivalence from suffixes.
+
+    Russian inflections and two-character changes can completely reverse meaning.
+    All non-identical changes remain candidates for independent verification.
+    """
+    return len(before) == len(after) == 1 and normalize(before[0]) == normalize(after[0])
 
 
 def recent_repeat(added: list[str], before: list[str], after: list[str]) -> bool:
@@ -228,10 +217,10 @@ def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
 
 
 def low_value_difference(spoken: str, expected: str) -> bool:
-    """Conservative candidate for ASR spelling/number/word-split noise.
+    """Only provable orthographic/reading equivalents are low value.
 
-    This is *not* a semantic equivalence oracle. Low priority findings remain
-    in the UI/CSV. Negations and other consequential short words are protected.
+    Edit distance and shared stems are *not* used: включить/выключить,
+    войти/выйти, купить/курить can be consequential despite similar letters.
     """
     left, right = _word_parts(spoken), _word_parts(expected)
     if not left or not right:
@@ -240,32 +229,10 @@ def low_value_difference(spoken: str, expected: str) -> bool:
         return True
     if len(left) == len(right) == 1:
         a, b = left[0], right[0]
-        if NUMBER_FORMS.get(a, a) == NUMBER_FORMS.get(b, b):
-            return True
         if a in IMPORTANT_SHORT or b in IMPORTANT_SHORT:
             return False
-        # Do NOT discard short words wholesale. A one-letter change can alter
-        # meaning ("дом/дым", "мир/тир", "он/она"). These remain REVIEW
-        # candidates; only independent contextual corroboration may promote
-        # one into the main report. Previous code silently skipped rechecking.
-        if min(len(a), len(b)) >= 5 and _edit_distance(a, b) <= 2:
-            return True
-        if min(len(a), len(b)) >= 7 and _edit_distance(a, b) <= 3 and SequenceMatcher(None, a, b).ratio() >= .87:
-            return True
-        return False
-    # Whisper may insert/delete hyphens or split a word into two tokens.
-    # Do not erase the candidate, but keep it out of the high-priority report.
-    if _compact(left) == _compact(right):
-        return True
-    # A whole phrase with only inflection/recognition near-misses should not
-    # dominate a report. Explicit negation changes are never treated as trivial.
-    if any(x in IMPORTANT_SHORT for x in set(left) ^ set(right)):
-        return False
-    if len(left) <= 3 and len(right) <= 3:
-        merged_left, merged_right = _compact(left), _compact(right)
-        if min(len(merged_left), len(merged_right)) >= 8:
-            return SequenceMatcher(None, merged_left, merged_right).ratio() >= .89
-    return False
+        return NUMBER_FORMS.get(a, a) == NUMBER_FORMS.get(b, b)
+    return _compact(left) == _compact(right)
 
 
 def effective_severity(issue: dict) -> str:
@@ -281,6 +248,8 @@ def effective_severity(issue: dict) -> str:
     # into evidence of a narrator mistake.
     if kind == 'manual':
         return 'high'
+    if issue.get('project_variant_allowed'):
+        return 'review'
     if kind == 'replacement' and pronunciation_equivalence(issue.get('spoken', ''), issue.get('expected', '')):
         return 'review'
     if issue.get('dual_confirmed') and original == 'high' and kind in ('replacement', 'extra', 'omission', 'repeat'):
@@ -315,9 +284,8 @@ def effective_severity(issue: dict) -> str:
             # Short idioms/invocations are frequently hallucinated or split
             # differently by small ASR models. Leave for review in the full log.
             return "review"
-        # For longer phrases only surface strongly divergent passages.
-        if SequenceMatcher(None, _compact(left), _compact(right)).ratio() >= .83:
-            return "review"
+        # No character-similarity suppression. Independent checking decides
+        # whether a near-spelled phrase is important or just ASR noise.
         return original
     if kind == "omission":
         if len(right) < 3 and not any(x in {"не", "ни", "нет", "без"} for x in right):
@@ -370,7 +338,11 @@ def find_explicit_repeats(words: list[dict], book_norm: list[str], prev_tail: li
     return result
 
 
-def compare(book_tokens: list[str], words: list[dict], cursor: int = 0, prev_tail_words: list[dict] | None = None) -> tuple[list[dict], int, dict]:
+def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
+            prev_tail_words: list[dict] | None = None, *,
+            part_start: float = 0.0, part_end: float | None = None,
+            total_duration: float | None = None,
+            is_final_part: bool = False) -> tuple[list[dict], int, dict]:
     """Align one completed time-part to the manuscript.
 
     Word dict has absolute-time start/end and actual word. Cursor is a monotonic
@@ -434,12 +406,6 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0, prev_tai
         new = spoken[j1:j2]
         if weak_ending_change(old, new):
             continue
-        if tag == "replace" and len(old) == 1 and len(new) == 1:
-            if len(normalize(old[0])) < 3 and len(normalize(new[0])) < 3 and old[0] not in IMPORTANT_SHORT:
-                continue
-        if tag == "delete" and len(old) == 1 and normalize(old[0]) in {"а", "и", "о", "в", "у"}:
-            # These are often ASR errors. Important omissions can be reviewed in full log later.
-            continue
         if j1 < len(words):
             t_start = words[j1]["start"]
             t_end = words[max(j1, j2-1)]["end"]
@@ -471,7 +437,45 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0, prev_tai
             # omitted passage instead of relying only on Whisper silence.
             "before_anchor":" ".join(book_tokens[max(0,start+i1-4):start+i1]),
             "after_anchor":" ".join(book_tokens[start+i2:start+i2+4]),
+            "book_start_token": start+i1,
+            "book_end_token": start+i2,
             "reason":reason,
+        })
+    # Whole-recording boundaries require an explicit warning. For intermediate
+    # 20-minute chunks this would generate false omissions (the next part has
+    # the remaining words), so only the true start/end of the AUDIO are eligible.
+    # This is a listening candidate even if GigaAM cannot prove silence.
+    leading_end = start + first.a
+    if (part_start <= 0.001 and cursor == 0 and leading_end >= 3
+            and votes >= 1):
+        missing = book_tokens[:leading_end]
+        issues.append({
+            "kind": "omission", "severity": "review", "confidence": "low",
+            "boundary_candidate": True, "boundary_edge": "start",
+            "start": max(0.0, float(words[0]["start"])-0.25),
+            "end": float(words[0]["start"]),
+            "spoken": "—", "expected": " ".join(missing[:38]) + (" …" if len(missing)>38 else ""),
+            "missing_word_count": len(missing),
+            "book_start_token": 0, "book_end_token": leading_end,
+            "before_anchor": "", "after_anchor": " ".join(book_tokens[leading_end:leading_end+5]),
+            "reason": "В начале всей записи, возможно, не прочитан фрагмент рукописи. "
+                      "Проверить вручную: начало записи может содержать вступление, а распознавание ошибаться.",
+        })
+    final_cursor = start + last.a + last.size
+    if is_final_part and final_cursor < len(book_tokens)-2 and votes >= 1:
+        missing = book_tokens[final_cursor:]
+        issues.append({
+            "kind": "omission", "severity": "review", "confidence": "low",
+            "boundary_candidate": True, "boundary_edge": "end",
+            "start": float(words[-1]["end"]),
+            "end": max(float(words[-1]["end"]),float(part_end or words[-1]["end"])),
+            "spoken": "—", "expected": " ".join(missing[:38]) + (" …" if len(missing)>38 else ""),
+            "missing_word_count": len(missing),
+            "book_start_token": final_cursor, "book_end_token": len(book_tokens),
+            "before_anchor": " ".join(book_tokens[max(0,final_cursor-5):final_cursor]),
+            "after_anchor": "",
+            "reason": "После последних распознанных слов возможно отсутствие окончания рукописи. "
+                      "Проверить вручную: запись и текст могут иметь разные границы.",
         })
     # Include the preceding part tail so a duplicated sentence crossing a report
     # boundary is still found and assigned to the new part.
@@ -490,3 +494,29 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0, prev_tai
     issues.sort(key=lambda x: (x["start"], x["kind"]))
     new_cursor = min(len(book_tokens), max(cursor, start + last.a + last.size))
     return issues, new_cursor, {"matched": quality, "votes": votes, "note": "Кандидаты на исправление, не доказанные ошибки"}
+
+
+def attach_sentence_context(manuscript: str, issues: list[dict]) -> None:
+    """Attach the ORIGINAL manuscript sentence around token-aligned findings.
+
+    Word and UI present a full sentence (truncated for extremely long prose),
+    not just two isolated words. Does not change the underlying alignment.
+    """
+    spans = list(TOKEN_RE.finditer(manuscript))
+    for issue in issues:
+        index = issue.get('book_start_token')
+        if not isinstance(index, int) or not spans:
+            continue
+        index = min(max(0, index), len(spans)-1)
+        position = spans[index].start()
+        left = max(manuscript.rfind(mark, 0, position) for mark in '.!?\n')
+        right_edges = [manuscript.find(mark, position) for mark in '.!?\n']
+        valid = [edge for edge in right_edges if edge >= 0]
+        right = min(valid)+1 if valid else len(manuscript)
+        fragment = manuscript[left+1:right].strip()
+        # Avoid oversized DOCX table cells on manuscripts with no punctuation.
+        if len(fragment) > 400:
+            begin = max(left+1, position-160)
+            end = min(right, position+240)
+            fragment = ('…' if begin > left+1 else '') + manuscript[begin:end].strip() + ('…' if end < right else '')
+        issue['book_context'] = re.sub(r'\s+', ' ', fragment)

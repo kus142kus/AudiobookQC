@@ -27,9 +27,13 @@ GREEN = '#147D5B'
 
 
 def create_project(audio: Path, manuscript: Path, part_minutes: int = 20,
-                   model: str = DEFAULT_MODEL, glossary_text: str = "") -> str:
+                   model: str = DEFAULT_MODEL, glossary_text: str = "",
+                   verification_mode: str = 'thorough') -> str:
     """Direct project creation, no HTTP upload; large files copied in bounded buffers."""
     from .offline import MODEL_REPOS
+    from .dual_engine import VERIFICATION_MODES
+    if verification_mode not in VERIFICATION_MODES:
+        raise ValueError('Режим проверки: Быстрая, Тщательная или Максимальная')
     if model not in MODEL_REPOS:
         raise ValueError('Неизвестная модель')
     if len(glossary_text) > 30000:
@@ -81,7 +85,8 @@ def create_project(audio: Path, manuscript: Path, part_minutes: int = 20,
         job = {'id':pid, 'audio_name':audio.name, 'text_name':manuscript.name,
                'audio_stored': target_audio, 'text_stored':target_text,
                'duration': duration, 'part_minutes':part_minutes,
-               'model':model, 'report_policy':'dual-gigaam', 'quality_mode':'extended-v1', 'status':'ready', 'processed_seconds':0,
+               'model':model, 'report_policy':'dual-gigaam', 'quality_mode':'extended-v1',
+               'verification_mode':verification_mode, 'status':'ready', 'processed_seconds':0,
                'cursor':0, 'message':'Готово к анализу', 'parts':parts}
         worker.save_job(job)
         return pid
@@ -416,6 +421,13 @@ class App:
         m=ttk.Combobox(footer,textvariable=self.parts_minutes,values=['5','10','20','30','60'],state='readonly',width=4)
         m.pack(side='left',padx=7)
         self.label(footer,'минут',10,False).pack(side='left')
+        self.label(footer,'  Проверка:',10,False).pack(side='left')
+        self.verification_mode = tk.StringVar(value='Тщательная')
+        choice = ttk.Combobox(footer, textvariable=self.verification_mode,
+                              values=['Быстрая','Тщательная','Максимальная'],state='readonly',width=10)
+        choice.pack(side='left',padx=5)
+        self.label(p,'fast — 28; thorough — 96; maximum — все подходящие кандидаты. Время проверки увеличится.',
+                   8,False,fg=MUTED).pack(anchor='w',pady=(5,0))
         # The models run offline and do not need another crowded line of text here.
         self.create_btn=self.button(footer,'Начать проверку',self.create_and_run,True)
         self.create_btn.pack(side='right')
@@ -472,6 +484,8 @@ class App:
         self.reason=self.label(actions,'Выбери ошибку в списке, чтобы прослушать запись.',9,False,fg=MUTED,
                                wraplength=600,justify='left')
         self.reason.pack(side='left',fill='x',expand=True)
+        self.button(actions,'Допустимо в книге',self.remember_variant,padx=9,pady=5).pack(side='right',padx=4)
+        self.button(actions,'Сброс вариантов',self.clear_variants,padx=9,pady=5).pack(side='right',padx=4)
         self.button(actions,'Не ошибка',lambda:self.review('false'),padx=9,pady=5).pack(side='right',padx=4)
         self.button(actions,'Исправлено',lambda:self.review('fixed'),padx=9,pady=5).pack(side='right',padx=4)
         self.button(actions,'Пропущена ошибка',self.add_missed_error,padx=9,pady=5).pack(side='right',padx=4)
@@ -522,7 +536,7 @@ class App:
         self.create_btn.configure(text='Подготовка…')
         def task():
             try:
-                pid=create_project(audio,text,duration)
+                pid=create_project(audio,text,duration,verification_mode={'Быстрая':'fast','Тщательная':'thorough','Максимальная':'maximum'}[self.verification_mode.get()])
                 self.root.after(0,lambda:self._created(pid))
             except Exception as ex:
                 self.root.after(0,lambda e=str(ex):self._create_failed(e))
@@ -645,18 +659,23 @@ class App:
         reviews=worker.read_json(worker.job_dir(job['id'])/'reviews.json', {})
         signature=(job['id'], bool(self.show_uncertain.get()), tuple(
             (p['status'],p.get('issue_count',0)) for p in job['parts']),
-            tuple(sorted(reviews.items())))
+            tuple(sorted(reviews.items())),
+            tuple(sorted((x['expected'],x['spoken']) for x in worker.get_book_rules(job['id'])['allowed'])))
         if signature == self._issue_render_signature:
             return
         self._issue_render_signature = signature
         self._issue_rows=[]
         self.tree.delete(*self.tree.get_children())
         for issue in issues:
-            if not self.show_uncertain.get() and effective_severity(issue) != 'high':
+            if (not self.show_uncertain.get() and (issue.get('project_variant_allowed') or
+                (effective_severity(issue) != 'high' and not issue.get('boundary_candidate')
+                 and issue.get('verification_skip') != 'budget'))):
                 continue
             if (not self.show_uncertain.get() and job.get('report_policy') == 'dual-gigaam'
                     and issue.get('kind') in ('replacement', 'omission', 'extra', 'repeat')
-                    and not issue.get('dual_confirmed')):
+                    and not issue.get('dual_confirmed')
+                    and not issue.get('boundary_candidate')
+                    and issue.get('verification_skip') != 'budget'):
                 continue
             if reviews.get(issue['id'])=='false' and not self.show_uncertain.get():
                 continue
@@ -749,6 +768,37 @@ class App:
         worker.refresh_reports(self.current_id)
         self.render_issues()
 
+    def remember_variant(self):
+        pick=self.tree.selection()
+        if not pick or not self.current_id:
+            return
+        issue=self._issue_rows[int(pick[0])]
+        if issue.get('kind') != 'replacement':
+            messagebox.showwarning('Словарь книги','Запоминать можно только пару заменённых слов.')
+            return
+        if not messagebox.askyesno('Запомнить вариант',
+            'Считать такое произношение допустимым ТОЛЬКО в этой книге? '
+            'Остальные кандидаты останутся доступны в полном списке.'):
+            return
+        try:
+            worker.remember_book_variant(self.current_id,issue['id'])
+            self.review('false')
+            self._issue_render_signature=None
+            self.render_issues()
+        except Exception as exc:
+            messagebox.showerror('Ошибка',str(exc))
+
+    def clear_variants(self):
+        if not self.current_id or not messagebox.askyesno('Сброс вариантов',
+            'Удалить запомненные произношения только в этой книге?'):
+            return
+        try:
+            worker.clear_book_variants(self.current_id)
+            self._issue_render_signature=None
+            self.render_issues()
+        except Exception as exc:
+            messagebox.showerror('Ошибка',str(exc))
+
     def add_missed_error(self):
         if not self.current_id:
             return
@@ -771,7 +821,9 @@ class App:
             worker.add_manual_finding(self.current_id, seconds, spoken, expected)
             self._issue_render_signature = None
             self.render_issues()
-            messagebox.showinfo('Сохранено', 'Замечание добавлено в проект и Word-отчёт.')
+            messagebox.showinfo('Сохранено', 'Замечание сохранено. Оно попадёт в Word-отчёт после окончания соответствующей части.'
+                if not any(part['status']=='done' and part['start']<=seconds<part['end'] for part in job['parts'])
+                else 'Замечание сохранено и добавлено в готовый Word-отчёт.')
         except Exception as exc:
             messagebox.showerror('Ошибка', str(exc))
 

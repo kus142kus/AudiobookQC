@@ -172,6 +172,8 @@ def _action(item):
     if kind == 'repeat':
         return 'Возможный повтор. Прослушать начало и конец фрагмента.'
     if kind == 'omission':
+        if item.get('boundary_candidate'):
+            return 'Граница записи: обязательно сверить с началом или концом рукописи. НЕ доказанная ошибка.'
         return 'Возможный пропуск. Проверить соседние предложения.'
     if kind == 'extra':
         return 'Лишние слова? Прослушать вместе с контекстом.'
@@ -220,6 +222,8 @@ def _append_reading(table, item, no):
     _cell(row.cells[3], CATEGORIES.get(item.get('kind'), 'Расхождение'),
           size=9.3, bold=True, color='navy')
     _extra(row.cells[3], _action(item), size=8.5)
+    if item.get('book_context'):
+        _extra(row.cells[3], 'Контекст из рукописи: ' + _brief(item['book_context'], 300), size=8.0, before=5)
     if item.get('review') in (None, 'todo'):
         _extra(row.cells[3], '□ Исправить    □ Не ошибка    □ Позже', size=8.2, before=6)
     else:
@@ -245,7 +249,8 @@ def _append_advisory(table, item, no):
 
 
 def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
-               advisory: list[dict] | None = None) -> Document:
+               advisory: list[dict] | None = None,
+               needs_listening: list[dict] | None = None) -> Document:
     d = Document()
     sec = d.sections[0]
     sec.page_height, sec.page_width = Cm(29.7), Cm(21)
@@ -286,6 +291,11 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     _p(d, f'Всего сохранённых замечаний: {metadata.get("total", len(rows))}. '
        'Автоматические замечания требуют проверки на слух. Ручные добавлены слушателем.',
        size=8.4, color='muted', after=3)
+    if metadata.get('dual_mode'):
+        _p(d, f'Независимая сверка: {metadata.get("dual_checked",0)} из '
+               f'{metadata.get("dual_eligible",0)} подходящих кандидатов. '
+               f'Режим: {metadata.get("verification_mode","fast")}.',
+               size=8.5, color='muted', after=3)
     if metadata.get('dual_mode') and metadata.get('not_rechecked'):
         _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '
            'Это НЕ означает, что ошибки отсутствуют: кандидаты доступны в разделе «Показывать сомнительные».',
@@ -307,6 +317,22 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         _p(d, 'ПОВТОРЫ И ДУБЛИ: серьёзных кандидатов нет. Это не гарантирует отсутствия ошибок.',
            size=9.4, color='muted', before=3, after=4)
 
+    needs_listening = needs_listening or []
+    if needs_listening:
+        section_no += 1
+        _section(d, 'ВАЖНО: неподтверждённые участки для прослушивания', section_no)
+        _p(d, 'Это не установленные ошибки. Программа не получила независимого доказательства; '
+           'границы записи особенно важно сверить вручную.',
+           size=8.4, color='amber_text', after=4)
+        table = _new_table(d,
+            ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ПРИЧИНА ПРОВЕРКИ'),
+            (2.2, 4.4, 4.4, 6.3))
+        for i, item in enumerate(needs_listening[:10], 1):
+            _append_reading(table, item, i)
+        if len(needs_listening)>10:
+            _p(d, f'Ещё {len(needs_listening)-10} кандидатов — в интерфейсе «Показывать сомнительные».',
+               size=8.2, color='muted', before=3)
+
     if editorial:
         section_no += 1
         _section(d, 'Небольшие редакционные отличия', section_no)
@@ -319,18 +345,30 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
             _append_reading(table, item, i)
 
     if advisory:
-        section_no += 1
-        _section(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ', section_no)
-        _p(d, 'События ниже не являются установленным браком: это предположения алгоритмов.',
-           size=8.6, color='amber_text', after=6)
-        table = _new_table(d,
-            ('№ / ВРЕМЯ', 'ВОЗМОЖНОЕ СОБЫТИЕ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
-            (2.2, 4.5, 10.6))
-        for i, item in enumerate(advisory[:35], 1):
-            _append_advisory(table, item, i)
-        if len(advisory) > 35:
-            _p(d, f'Остальные {len(advisory)-35} предположений доступны в полном журнале.',
-               size=8.5, color='muted', before=4)
+        if len(advisory) <= 2:
+            # A single speculative click must not create a nearly empty page.
+            _p(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ (кратко):',
+               size=8.0, color='muted', before=5, after=1)
+            _p(d, 'Эти предположения не являются установленным браком.',
+               size=8.0, color='muted', after=2)
+            mini = _new_table(d,
+                ('№ / ВРЕМЯ','ВОЗМОЖНОЕ СОБЫТИЕ','ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+                (2.2, 4.5, 10.6))
+            for i, item in enumerate(advisory, 1):
+                _append_advisory(mini, item, i)
+        else:
+            section_no += 1
+            _section(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ', section_no)
+            _p(d, 'События ниже не являются установленным браком: это предположения алгоритмов.',
+               size=8.6, color='amber_text', after=6)
+            table = _new_table(d,
+                ('№ / ВРЕМЯ', 'ВОЗМОЖНОЕ СОБЫТИЕ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+                (2.2, 4.5, 10.6))
+            for i, item in enumerate(advisory[:35], 1):
+                _append_advisory(table, item, i)
+            if len(advisory) > 35:
+                _p(d, f'Остальные {len(advisory)-35} предположений доступны в полном журнале.',
+                   size=8.5, color='muted', before=4)
 
     if metadata.get('uncertain'):
         _p(d, f'Не удалось надёжно сопоставить с рукописью: {metadata["uncertain"]} участков. '
@@ -368,6 +406,17 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         row['review'] = reviews.get(item['id'], 'todo')
         rows.append(row)
 
+    needs_listening = []
+    for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
+        if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
+            continue
+        if (item.get('boundary_candidate') or
+            (item.get('verification_skip') == 'budget' and
+             item.get('kind') in READING_KINDS)):
+            entry = item.copy()
+            entry['review'] = reviews.get(item.get('id'), 'todo')
+            needs_listening.append(entry)
+
     advisory = []
     for item in sorted(issues, key=lambda x: x['start']):
         if item.get('kind') in ADVISORY_KINDS and reviews.get(item.get('id')) != 'false':
@@ -382,11 +431,14 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         'range': f'{fmt_time(start)}–{fmt_time(end)}',
         'total': len(issues),
         'dual_mode': project.get('report_policy') == 'dual-gigaam',
-        'not_rechecked': sum(i.get('kind') in READING_KINDS and not i.get('dual_checked') for i in issues),
+        'verification_mode': project.get('verification_mode', 'fast'),
+        'dual_eligible': sum(bool(i.get('verification_eligible',i.get('kind') in READING_KINDS)) for i in issues),
+        'dual_checked': sum(bool(i.get('dual_checked')) for i in issues),
+        'not_rechecked': sum(bool(i.get('verification_eligible',i.get('kind') in READING_KINDS) and not i.get('dual_checked')) for i in issues),
         'dual_unconfirmed': sum(bool(i.get('kind') in READING_KINDS and i.get('dual_checked')
                                       and not i.get('dual_confirmed')) for i in issues),
         'uncertain': sum(i.get('kind') == 'uncertain' for i in issues),
-    }, advisory=advisory)
+    }, advisory=advisory, needs_listening=needs_listening)
     tmp = path.with_suffix('.pending.docx')
     doc.save(str(tmp))
     tmp.replace(path)

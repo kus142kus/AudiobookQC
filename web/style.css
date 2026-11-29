@@ -16,3 +16,12 @@
 .missing-form{padding:21px 23px;margin:0 0 16px}.missing-form p{margin:5px 0 16px}
 .missing-form input{display:block;width:100%;margin-bottom:13px;border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--ink);background:#fff}
 .missing-form .button-row{margin-top:7px}
+
+/* Quality stage A: clear coverage and inline manuscript context. */
+#verificationCoverage{margin:0 2px 14px;max-width:980px;line-height:1.55}
+#issueContext{background:#f0f5fa;border-left:3px solid #2d6c9e;padding:10px 12px;border-radius:4px;line-height:1.55}
+#issueContext:empty{display:none}
+#rememberVariant:disabled{opacity:.5;cursor:not-allowed}
+.form-footer{flex-wrap:wrap}
+.form-footer>div{min-width:0}
+#verificationMode{max-width:100%}

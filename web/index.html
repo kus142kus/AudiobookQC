@@ -26,7 +26,12 @@
         <label class="mini-label" for="glossary">Имена, термины и ударения (необязательно)</label>
         <textarea id="glossary" rows="3" placeholder="По одному в строке: княги́ня, Потёмкин, цивилизационный. Ударение отметьте знаком ´ после гласной."></textarea>
         <p class="muted small">Словарь хранится только в проекте. Анализ ударений экспериментальный: сомнительные случаи требуют прослушивания.</p>
-        <div class="form-footer"><div><label class="mini-label" for="minutes">Отчёт каждые</label><select id="minutes" class="select"><option value="5">5 минут</option><option value="10">10 минут</option><option value="20" selected>20 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select></div><button id="createBtn" class="btn primary large">Начать проверку <span>→</span></button></div>
+        <div class="form-footer"><div><label class="mini-label" for="verificationMode">Глубина проверки</label>
+        <select id="verificationMode" class="select" title="Влияет на количество проверяемых второй моделью кандидатов">
+          <option value="fast">Быстрая · до 28 проверок на часть</option>
+          <option value="thorough" selected>Тщательная · до 96 проверок на часть</option>
+          <option value="maximum">Максимальная · все подходящие кандидаты</option>
+        </select></div><div><label class="mini-label" for="minutes">Отчёт каждые</label><select id="minutes" class="select"><option value="5">5 минут</option><option value="10">10 минут</option><option value="20" selected>20 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select></div><button id="createBtn" class="btn primary large">Начать проверку <span>→</span></button></div>
       </div>
       <div class="feature-grid"><div class="feature"><span>◎</span><b>Две локальные модели</b><small>Whisper Medium + GigaAM v3</small></div><div class="feature"><span>◷</span><b>Записи на несколько часов</b><small>Обработка по фрагментам</small></div><div class="feature"><span>▤</span><b>Word по каждой части</b><small>Не дожидаясь конца книги</small></div></div>
     </section>
@@ -39,12 +44,14 @@
         <div class="progress-info"><span id="progressRange">00:00 / 00:00</span><span id="progressParts">0 / 0 частей</span></div>
         <div class="button-row"><button id="resumeBtn" class="btn primary">▶ Продолжить</button><button id="pauseBtn" class="btn secondary">Ⅱ Приостановить</button><button id="finalReportBtn" class="btn primary hidden" type="button">↓ Сохранить итоговый Word</button><button id="rebuildReportsBtn" class="btn secondary" type="button" title="Обновляет только готовые Word-отчёты, без распознавания аудио">↻ Обновить Word-отчёты</button><button id="openReportsBtn" class="btn secondary push-right">▤ Папка с отчётами</button></div>
       </div>
+      <p class="muted small" id="verificationCoverage">Независимая сверка появится после анализа первой части.</p>
       <div class="stat-grid"><div class="stat"><strong id="readyParts">0/0</strong><span>Готовые части</span></div><div class="stat"><strong id="issueCount">0</strong><span>Найдено кандидатов</span></div><div class="stat"><strong id="priorityCount">0</strong><span>Высокий приоритет</span></div><div class="stat"><strong id="repeatCount">0</strong><span>Возможные повторы</span></div></div>
       <div class="section-heading"><div><h2>Отчёты по частям</h2><p>Готовые Word-файлы можно сохранить до окончания проверки.</p></div></div>
       <div id="partsGrid" class="parts-grid"><p class="muted">Загрузка…</p></div>
       <div class="section-heading with-action"><div><h2>Замечания</h2><p>Выберите строку, чтобы прослушать фрагмент и отметить результат.</p></div><label class="toggle"><input type="checkbox" id="showAll"><span>Показывать сомнительные</span></label></div>
       <div class="button-row" style="margin:-5px 0 15px">
         <button id="missingToggle" class="btn secondary" type="button">＋ Программа пропустила ошибку</button>
+        <button id="clearVariants" class="btn ghost" type="button">↺ Сбросить запомненные варианты</button>
       </div>
       <div id="missingForm" class="card missing-form hidden">
         <h2>Добавить пропущенную ошибку</h2>
@@ -65,6 +72,9 @@
         <div class="card-heading"><h2>Проверка замечания</h2><span id="selectedTime" class="time-pill">00:00</span></div>
         <div class="comparison"><div><small>В аудио (предположительно)</small><p id="spokenText">—</p></div><div><small>По книге</small><p id="expectedText">—</p></div></div>
         <p id="issueReason" class="detail-reason"></p>
+        <p id="issueContext" class="detail-reason"></p>
+        <div class="button-row"><button id="rememberVariant" class="btn secondary" type="button">✓ Допустимый вариант для этой книги</button>
+          </div>
         <div class="player"><div class="player-title"><b>Прослушать фрагмент</b><div class="player-options"><label>Скорость <select id="playerSpeed"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option></select></label><span id="playerTime">0:00 / 0:00</span></div></div><div class="player-controls"><button id="back10" class="btn secondary square">−10 с</button><button id="playBtn" class="btn primary">▶ Слушать</button><button id="forward10" class="btn secondary square">+10 с</button><input type="range" id="timeline" min="0" max="1" value="0" step="0.1" aria-label="Перемотка" /></div></div>
         <div class="button-row issue-actions"><button id="markFixed" class="btn success">✓ Исправлено</button><button id="markFalse" class="btn secondary">× Не ошибка</button><button id="markTodo" class="btn ghost">Сбросить отметку</button></div>
       </div>
