@@ -439,6 +439,7 @@ class App:
         self.pause_btn=self.button(controls,'Пауза',self.pause_job)
         self.pause_btn.pack(side='left',padx=5)
         self.button(controls,'Сохранить Word',self.save_report).pack(side='left',padx=5)
+        self.button(controls,'Обновить Word',self.regenerate_reports).pack(side='left',padx=5)
         self.button(controls,'Папка с отчётами',self.open_reports_folder).pack(side='right')
 
     def _build_issues(self, parent):
@@ -473,6 +474,7 @@ class App:
         self.reason.pack(side='left',fill='x',expand=True)
         self.button(actions,'Не ошибка',lambda:self.review('false'),padx=9,pady=5).pack(side='right',padx=4)
         self.button(actions,'Исправлено',lambda:self.review('fixed'),padx=9,pady=5).pack(side='right',padx=4)
+        self.button(actions,'Пропущена ошибка',self.add_missed_error,padx=9,pady=5).pack(side='right',padx=4)
         player=tk.Frame(parent,bg='#EFF4FA')
         player.pack(fill='x',padx=16,pady=(4,15))
         self.button(player,'◀ −10 с',lambda:self.seek_relative(-10),padx=8,pady=5).pack(side='left',padx=(7,3),pady=6)
@@ -709,6 +711,15 @@ class App:
         target=filedialog.asksaveasfilename(defaultextension='.docx',initialfile=src.name,filetypes=[('Word','*.docx')])
         if target:shutil.copy2(src,target)
 
+    def regenerate_reports(self):
+        if not self.current_id:
+            return
+        try:
+            worker.refresh_reports(self.current_id)
+            messagebox.showinfo('Готово', 'Word-отчёты обновлены без повторного распознавания аудио.')
+        except Exception as exc:
+            messagebox.showerror('Ошибка', str(exc))
+
     def open_reports_folder(self):
         job=self.job()
         if not job:return
@@ -737,6 +748,32 @@ class App:
         worker.write_json(path,data)
         worker.refresh_reports(self.current_id)
         self.render_issues()
+
+    def add_missed_error(self):
+        if not self.current_id:
+            return
+        from tkinter import simpledialog
+        job = self.job()
+        seconds = simpledialog.askfloat('Пропущенная ошибка',
+            'Время ошибки в секундах от начала записи:', parent=self.root,
+            minvalue=0, maxvalue=float(job['duration']))
+        if seconds is None:
+            return
+        spoken = simpledialog.askstring('Пропущенная ошибка',
+            'Что произнесено в записи?', parent=self.root)
+        if spoken is None:
+            return
+        expected = simpledialog.askstring('Пропущенная ошибка',
+            'Как должно быть по рукописи?', parent=self.root)
+        if expected is None:
+            return
+        try:
+            worker.add_manual_finding(self.current_id, seconds, spoken, expected)
+            self._issue_render_signature = None
+            self.render_issues()
+            messagebox.showinfo('Сохранено', 'Замечание добавлено в проект и Word-отчёт.')
+        except Exception as exc:
+            messagebox.showerror('Ошибка', str(exc))
 
     def _load_clip(self, issue):
         job=self.job()

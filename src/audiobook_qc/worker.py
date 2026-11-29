@@ -247,7 +247,8 @@ def model_worker(pid: str):
                     raise RuntimeError(f"Нет контрольных данных части {part['index']}; нужна диагностика проекта")
                 if not report_file.exists():
                     issues = read_json(part_file, {}).get("issues", [])
-                    generate_report(report_file, job, issues, part["start"], part["end"],
+                    generate_report(report_file, job, issues + _manual_for_part(pid, part['start'], part['end'],
+                                        part['index'] == len(job['parts'])), part["start"], part["end"],
                                     reviews=read_json(job_dir(pid) / "reviews.json", {}))
                 continue
             if stop_flag.is_set():
@@ -339,7 +340,9 @@ def model_worker(pid: str):
                                    "cursor_after":new_cursor, "token_count":len(part_words)})
             reviews = read_json(job_dir(pid) / "reviews.json", {})
             report_path = job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx"
-            generate_report(report_path, job, issues, part["start"], part["end"], reviews=reviews)
+            visible = issues + _manual_for_part(pid, part['start'], part['end'],
+                                                    part['index'] == len(job['parts']))
+            generate_report(report_path, job, visible, part["start"], part["end"], reviews=reviews)
             cursor = new_cursor
             job["cursor"] = cursor
             part["status"] = "done"
@@ -355,6 +358,7 @@ def model_worker(pid: str):
         all_issues = []
         for part in job["parts"]:
             all_issues.extend(read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[]))
+        all_issues.extend(manual_issues(pid))
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx", job,
                         all_issues, 0, job["duration"], final=True,
                         reviews=read_json(job_dir(pid) / "reviews.json", {}))
@@ -397,13 +401,68 @@ def pause(pid: str):
         save_job(job)
 
 
+
+def manual_issues(pid: str) -> list[dict]:
+    """Locally saved listener-confirmed missed errors. Never uploaded."""
+    found = read_json(job_dir(pid) / "manual_findings.json", [])
+    if not isinstance(found, list):
+        raise ValueError('Некорректный файл пользовательских замечаний')
+    return found
+
+
+def add_manual_finding(pid: str, position, spoken: str, expected: str) -> dict:
+    """Add an error found by a human, preserving the original ASR evidence.
+
+    This is explicit human feedback, not AI training or model confirmation.
+    Reopening a project or updating the application preserves this file.
+    """
+    import uuid
+    job = load_job(pid)
+    try:
+        t = float(position)
+    except (TypeError, ValueError):
+        raise ValueError('Неверное время ошибки') from None
+    if not math.isfinite(t) or t < 0 or t > float(job['duration']):
+        raise ValueError('Таймкод должен находиться внутри аудиозаписи')
+    if not isinstance(spoken, str) or not isinstance(expected, str):
+        raise ValueError('Заполни оба варианта текста')
+    spoken, expected = spoken.strip(), expected.strip()
+    if not (1 <= len(spoken) <= 250 and 1 <= len(expected) <= 250):
+        raise ValueError('Укажи короткую фразу в аудио и правильный вариант из книги')
+    item = {
+        'id': 'manual-' + uuid.uuid4().hex[:16],
+        'kind': 'manual', 'severity': 'high', 'confidence': 'human',
+        'start': round(t, 2), 'end': round(t, 2),
+        'spoken': spoken, 'expected': expected,
+        'human_confirmed': True,
+        'reason': 'Добавлено слушателем вручную: программа пропустила это замечание.',
+    }
+    with STATE_LOCK:
+        current = manual_issues(pid)
+        for old in current:
+            if (abs(float(old.get('start', -1000)) - t) < 1 and
+                    old.get('spoken') == spoken and old.get('expected') == expected):
+                return old
+        current.append(item)
+        write_json(job_dir(pid) / 'manual_findings.json', current)
+    refresh_reports(pid)
+    return item
+
+
+def _manual_for_part(pid: str, start: float, end: float, is_last: bool = False) -> list[dict]:
+    return [dict(i) for i in manual_issues(pid) if
+            start <= float(i['start']) < end or
+            (is_last and float(i['start']) == end)]
+
+
 def all_issues(pid: str) -> list[dict]:
     result = []
     job = load_job(pid)
     for part in job["parts"]:
         f = job_dir(pid) / "parts" / f"part-{part['index']:03d}.json"
         result.extend(read_json(f, {}).get("issues", []))
-    return result
+    result.extend(manual_issues(pid))
+    return sorted(result, key=lambda x: (float(x.get('start', 0)), x.get('id', '')))
 
 
 def refresh_reports(pid: str):
@@ -414,7 +473,9 @@ def refresh_reports(pid: str):
             continue
         issues = read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[])
         generate_report(job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx",
-                        job, issues, part["start"], part["end"], reviews=reviews)
+                        job, issues + _manual_for_part(pid, part['start'], part['end'],
+                                part['index'] == len(job['parts'])),
+                        part["start"], part["end"], reviews=reviews)
     if job["status"] == "completed":
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx",
                         job, all_issues(pid), 0, job["duration"], final=True, reviews=reviews)

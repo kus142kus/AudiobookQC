@@ -37,12 +37,26 @@
         <div class="card-heading"><div><h2 id="progressTitle">Ход проверки</h2><p id="progressMessage" class="muted small">—</p></div><strong id="progressPercent" class="percent">0%</strong></div>
         <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
         <div class="progress-info"><span id="progressRange">00:00 / 00:00</span><span id="progressParts">0 / 0 частей</span></div>
-        <div class="button-row"><button id="resumeBtn" class="btn primary">▶ Продолжить</button><button id="pauseBtn" class="btn secondary">Ⅱ Приостановить</button><button id="finalReportBtn" class="btn primary hidden" type="button">↓ Сохранить итоговый Word</button><button id="openReportsBtn" class="btn secondary push-right">▤ Папка с отчётами</button></div>
+        <div class="button-row"><button id="resumeBtn" class="btn primary">▶ Продолжить</button><button id="pauseBtn" class="btn secondary">Ⅱ Приостановить</button><button id="finalReportBtn" class="btn primary hidden" type="button">↓ Сохранить итоговый Word</button><button id="rebuildReportsBtn" class="btn secondary" type="button" title="Обновляет только готовые Word-отчёты, без распознавания аудио">↻ Обновить Word-отчёты</button><button id="openReportsBtn" class="btn secondary push-right">▤ Папка с отчётами</button></div>
       </div>
       <div class="stat-grid"><div class="stat"><strong id="readyParts">0/0</strong><span>Готовые части</span></div><div class="stat"><strong id="issueCount">0</strong><span>Найдено кандидатов</span></div><div class="stat"><strong id="priorityCount">0</strong><span>Высокий приоритет</span></div><div class="stat"><strong id="repeatCount">0</strong><span>Возможные повторы</span></div></div>
       <div class="section-heading"><div><h2>Отчёты по частям</h2><p>Готовые Word-файлы можно сохранить до окончания проверки.</p></div></div>
       <div id="partsGrid" class="parts-grid"><p class="muted">Загрузка…</p></div>
       <div class="section-heading with-action"><div><h2>Замечания</h2><p>Выберите строку, чтобы прослушать фрагмент и отметить результат.</p></div><label class="toggle"><input type="checkbox" id="showAll"><span>Показывать сомнительные</span></label></div>
+      <div class="button-row" style="margin:-5px 0 15px">
+        <button id="missingToggle" class="btn secondary" type="button">＋ Программа пропустила ошибку</button>
+      </div>
+      <div id="missingForm" class="card missing-form hidden">
+        <h2>Добавить пропущенную ошибку</h2>
+        <p class="muted small">Запись остаётся на компьютере. Замечание попадёт в Word-отчёт.</p>
+        <label class="mini-label" for="missingTime">Таймкод — чч:мм:сс или мм:сс</label>
+        <input id="missingTime" placeholder="00:27:17" type="text" autocomplete="off" />
+        <label class="mini-label" for="missingSpoken">Что произнесено</label>
+        <input id="missingSpoken" placeholder="когда" type="text" maxlength="250" />
+        <label class="mini-label" for="missingExpected">Правильно по рукописи</label>
+        <input id="missingExpected" placeholder="как" type="text" maxlength="250" />
+        <div class="button-row"><button id="missingSave" class="btn primary" type="button">Сохранить замечание</button><button id="missingCancel" class="btn ghost" type="button">Отмена</button></div>
+      </div>
       <div class="card issue-card">
         <div id="issues" class="issues"><div class="empty">Замечания появятся после анализа первой части.</div></div>
         <div id="issuePager" class="pager hidden"><button id="prevPage" class="btn ghost">← Назад</button><span id="pageLabel"></span><button id="nextPage" class="btn ghost">Далее →</button></div>

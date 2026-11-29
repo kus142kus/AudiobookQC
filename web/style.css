@@ -11,3 +11,8 @@
 #glossary{box-sizing:border-box;display:block;width:100%;min-height:75px;resize:vertical;padding:13px;margin-bottom:7px;border:1px solid var(--border);border-radius:11px;background:#fff;color:var(--ink);font:inherit;line-height:1.5;}
 
 .folder-choice{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 20px}.folder-choice .small{flex:1;min-width:220px;line-height:1.45}
+
+/* Human feedback: optional form inside the same offline desktop window. */
+.missing-form{padding:21px 23px;margin:0 0 16px}.missing-form p{margin:5px 0 16px}
+.missing-form input{display:block;width:100%;margin-bottom:13px;border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--ink);background:#fff}
+.missing-form .button-row{margin-top:7px}

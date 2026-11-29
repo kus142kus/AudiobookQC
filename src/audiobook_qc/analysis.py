@@ -159,6 +159,74 @@ def _edit_distance(a: str, b: str) -> int:
     return row[-1]
 
 
+# Pairs that Russian speech recognition often spells differently despite the
+# same or a conventionally expanded spoken form. These are review hints, not
+# proof of a correct recording. Original candidates remain in project JSON.
+_RUSSIAN_FINAL_DEVOICE = {frozenset(pair) for pair in (("з", "с"), ("б", "п"),
+    ("д", "т"), ("г", "к"), ("ж", "ш"), ("в", "ф"))}
+_ORDINAL_STEMS = {
+    1: "перв", 2: "втор", 3: "трет", 4: "четверт", 5: "пят", 6: "шест",
+    7: "седьм", 8: "восьм", 9: "девят", 10: "десят", 11: "одиннадцат",
+    12: "двенадцат", 13: "тринадцат", 14: "четырнадцат",
+    15: "пятнадцат", 16: "шестнадцат", 17: "семнадцат",
+    18: "восемнадцат", 19: "девятнадцат", 20: "двадцат",
+}
+
+
+def _roman_int(value: str) -> int | None:
+    # Only an explicitly uppercase Roman numeral, not an ordinary Cyrillic
+    # or Latin word. Do not equate numerals with arbitrary nearby words.
+    if not re.fullmatch(r"[IVXLCDM]{1,6}", value):
+        return None
+    weights = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+    total = 0
+    for i, char in enumerate(value):
+        weight = weights[char]
+        total += -weight if i+1 < len(value) and weight < weights[value[i+1]] else weight
+    if not (1 <= total <= 20):
+        return None
+    # Only accept conventional Roman spellings.
+    def roman(n: int) -> str:
+        output = ""
+        for number, name in ((10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I")):
+            count, n = divmod(n, number)
+            output += name * count
+        return output
+    return total if roman(total) == value else None
+
+
+def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
+    """Return narrowly evidenced pronunciation/formatting noise, if any.
+
+    This is only a severity hint for automatic candidates; it never deletes
+    raw evidence or suppresses an explicitly verified user-added finding.
+    """
+    left, right = tokenize(spoken), tokenize(expected)
+    if len(left) != 1 or len(right) != 1:
+        return None
+    a, b = normalize(left[0]), normalize(right[0])
+    if a == b:
+        return "Различие регистра, ё/е или пунктуации"
+    if {a, b} & {"не", "ни", "нет", "без"}:
+        return None
+    # 'св.' is routinely read 'святой', 'святая', 'святого' etc.
+    if any((ab == "св" and long.startswith("свят") and len(long) >= 5)
+           for ab, long in ((a,b),(b,a))):
+        return "Раскрытие сокращения «св.»"
+    for numeral, spoken_word in ((left[0], b), (right[0], a)):
+        number = _roman_int(numeral)
+        stem = _ORDINAL_STEMS.get(number)
+        if stem and spoken_word.startswith(stem) and len(spoken_word) > len(stem):
+            return "Римское число прочитано порядковым числительным"
+    # Voiceless/voiced word-final pairs are indistinguishable in standard
+    # Russian pronunciation. An all-caps acronym is NOT covered.
+    if (len(a) >= 3 and len(b) >= 3 and a[:-1] == b[:-1]
+            and frozenset((a[-1], b[-1])) in _RUSSIAN_FINAL_DEVOICE
+            and not any(w.isupper() and len(w) > 1 for w in (left[0],right[0]))):
+        return "Оглушение конечной согласной: варианты могут звучать одинаково"
+    return None
+
+
 def low_value_difference(spoken: str, expected: str) -> bool:
     """Conservative candidate for ASR spelling/number/word-split noise.
 
@@ -168,7 +236,7 @@ def low_value_difference(spoken: str, expected: str) -> bool:
     left, right = _word_parts(spoken), _word_parts(expected)
     if not left or not right:
         return False
-    if left == right:
+    if left == right or pronunciation_equivalence(spoken, expected):
         return True
     if len(left) == len(right) == 1:
         a, b = left[0], right[0]
@@ -208,10 +276,15 @@ def effective_severity(issue: dict) -> str:
     """
     kind = issue.get("kind", "")
     original = issue.get("severity", "review")
-    # A word can be meaningful even when it is one token. This flag is only
-    # set after independent corroboration by GigaAM, never by the first ASR.
+    # An explicit human finding is always visible. For ASR candidates, even
+    # agreement by two models cannot turn a formatting/pronunciation variant
+    # into evidence of a narrator mistake.
+    if kind == 'manual':
+        return 'high'
+    if kind == 'replacement' and pronunciation_equivalence(issue.get('spoken', ''), issue.get('expected', '')):
+        return 'review'
     if issue.get('dual_confirmed') and original == 'high' and kind in ('replacement', 'extra', 'omission', 'repeat'):
-        return 'high' 
+        return 'high'
     if kind == "uncertain":
         return "review"
     if kind in ("repeat", "clipping", "profanity"):

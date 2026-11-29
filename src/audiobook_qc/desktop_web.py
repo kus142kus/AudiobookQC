@@ -183,6 +183,16 @@ class Bridge:
         worker.refresh_reports(pid)
         return True
 
+    def regenerate_reports(self, pid: str):
+        """Reformat existing processed parts using current rules, without ASR."""
+        worker.load_job(pid)
+        worker.refresh_reports(pid)
+        return True
+
+    def add_missed_error(self, pid: str, position: float, spoken: str, expected: str):
+        item = worker.add_manual_finding(pid, position, spoken, expected)
+        return {'id': item['id'], 'time': fmt_time(item['start'])}
+
     def open_reports(self, pid: str):
         worker.load_job(pid)
         folder = worker.job_dir(pid) / "reports"

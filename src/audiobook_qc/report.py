@@ -22,6 +22,7 @@ from .analysis import fmt_time, effective_severity
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
     'replacement': 'Возможная оговорка', 'extra': 'Лишняя фраза',
+    'manual': 'Ошибка, добавленная слушателем',
     'uncertain': 'Проверить вручную', 'profanity': 'Возможная бранная реплика',
     'clipping': 'Возможная перегрузка', 'sound_event': 'Возможный посторонний звук',
     'hum': 'Возможный гул', 'hiss': 'Шипение или фон',
@@ -166,6 +167,8 @@ def _action(item):
     kind = item.get('kind')
     if _editorial_variant(item):
         return 'Редакционный вариант. Сверить требования к дословности.'
+    if kind == 'manual':
+        return 'Подтверждено слушателем вручную. Исправить по исходному тексту.'
     if kind == 'repeat':
         return 'Возможный повтор. Прослушать начало и конец фрагмента.'
     if kind == 'omission':
@@ -280,8 +283,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     editorial = [x for x in rows if _editorial_variant(x)]
     _p(d, f'Основные находки: {len(primary)}   |   Редакционные варианты: {len(editorial)}   |   Звук и произношение: {len(advisory)}',
        size=9.1, color='navy', bold=True, before=8, after=5)
-    _p(d, f'Всего автоматических кандидатов: {metadata.get("total", len(rows))}. '
-       'Все замечания требуют проверки на слух.',
+    _p(d, f'Всего сохранённых замечаний: {metadata.get("total", len(rows))}. '
+       'Автоматические замечания требуют проверки на слух. Ручные добавлены слушателем.',
        size=8.4, color='muted', after=3)
     if metadata.get('dual_mode') and metadata.get('not_rechecked'):
         _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '

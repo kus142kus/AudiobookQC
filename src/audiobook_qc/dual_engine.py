@@ -13,8 +13,8 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from .analysis import effective_severity, low_value_difference, tokenize, normalize
-from .verification import phrase_in, prioritize_rechecks
+from .analysis import effective_severity, low_value_difference, pronunciation_equivalence, tokenize, normalize
+from .verification import phrase_in
 from .offline import bundled_root, offline_environment
 
 GIGAAM_VERSION = 'v3_e2e_ctc'
@@ -28,7 +28,7 @@ HF_MANIFEST = 'model_manifest.json'
 HF_REVISION = 'cec030b4c4f35d928e4a9044a3bdb29ebd499fac'
 # Model checksum published by the upstream project's load_model implementation.
 GIGAAM_MD5 = '367074d6498f426d960b25f49531cf68'
-MAX_DUAL_RECHECKS_PER_PART = 18
+MAX_DUAL_RECHECKS_PER_PART = 28
 MAX_CLIP_SECONDS = 23.0  # Official transcribe() accepts up to 25 seconds.
 
 
@@ -332,35 +332,60 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
     Unknown / failed checks are never promoted to the Word report.
     """
     result = [dict(issue) for issue in issues]
-    # A handful of short-but-meaningful substitutions must get a fair chance
-    # at independent verification. Otherwise 18 long candidates can exhaust
-    # the budget and hide a crucial "дом/дым" or "мир/тир" substitution.
-    # Only try candidates with neighboring anchors: an isolated word in a
-    # 23-second GigaAM crop is not trustworthy confirmation.
-    short_candidates = []
-    for i, issue in enumerate(result):
-        if issue.get('kind') != 'replacement':
+    # Recheck the highest-value candidates first. Case/number spelling,
+    # conventional abbreviations and indistinguishable final consonants
+    # should never exhaust the independent model's finite recheck budget.
+    # The full set remains in the raw JSON and "Показывать сомнительные".
+    def priority(item: dict) -> int | None:
+        kind = item.get('kind')
+        if kind not in ('replacement', 'omission', 'extra', 'repeat'):
+            return None
+        expected, spoken = item.get('expected', ''), item.get('spoken', '')
+        if kind == 'replacement' and pronunciation_equivalence(spoken, expected):
+            return None
+        a, b = tokenize(expected), tokenize(spoken)
+        both = a + b
+        has_context = len(tokenize(item.get('before_anchor', ''))) >= 2 or len(tokenize(item.get('after_anchor', ''))) >= 2
+        negated = bool({normalize(x) for x in both} & {'не','ни','нет','без'})
+        if kind == 'replacement':
+            # "как/когда" and consequential short substitutions matter far
+            # more than 40-word near-duplicate alignment fragments.
+            if len(a) == len(b) == 1:
+                return (115 if has_context else 75) + (15 if negated else 0)
+            return 65 + min(20, len(a)+len(b)) + (18 if negated else 0)
+        if kind == 'omission':
+            return 90 + min(20, len(a)) + (20 if negated else 0)
+        if kind == 'repeat':
+            return 85 + min(20, len(b))
+        return 55 + min(20, len(b)) + (15 if negated else 0)
+
+    ranked = []
+    for i, item in enumerate(result):
+        score = priority(item)
+        if score is not None:
+            ranked.append((-score, float(item.get('start', 0)), i))
+    # Do not starve structural mistakes with many one-word ASR differences:
+    # cap the single-word replacement share at about half the budget.
+    ranked.sort()
+    cap = min(max(0, budget), MAX_DUAL_RECHECKS_PER_PART)
+    single_limit = max(1, (cap + 1)//2) if cap else 0
+    chosen = []
+    singles = 0
+    for _, _, i in ranked:
+        item = result[i]
+        single = (item.get('kind') == 'replacement' and
+                  len(tokenize(item.get('expected', ''))) == 1 and
+                  len(tokenize(item.get('spoken', ''))) == 1)
+        if single and singles >= single_limit:
             continue
-        spoken, expected = issue.get('spoken', ''), issue.get('expected', '')
-        if (len(tokenize(spoken)) == len(tokenize(expected)) == 1
-                and not low_value_difference(spoken, expected)
-                and (len(tokenize(issue.get('before_anchor', ''))) >= 2
-                     or len(tokenize(issue.get('after_anchor', ''))) >= 2)):
-            short_candidates.append(i)
-    # Reserve a SMALL bounded slice of the existing budget; performance and
-    # 20-minute checkpoint behavior remain unchanged.
-    reserved_short = min(4, max(0, budget // 4))
-    to_verify = short_candidates[:reserved_short]
-    repeat_indices = [i for i, issue in enumerate(result)
-                      if issue.get('kind') == 'repeat' and effective_severity(issue) == 'high']
-    to_verify.extend(i for i in repeat_indices[:max(0, budget // 3)]
-                     if i not in to_verify and len(to_verify) < budget)
-    to_verify.extend(i for i in prioritize_rechecks(result, max(0, budget))
-                     if i not in to_verify and len(to_verify) < budget)
-    # Fill spare slots with remaining distinctive single-word candidates.
-    to_verify.extend(i for i in short_candidates
-                     if i not in to_verify and len(to_verify) < budget)
-    to_verify.sort(key=lambda i: float(result[i].get('start', 0)))
+        chosen.append(i)
+        singles += int(single)
+        if len(chosen) == cap:
+            break
+    # Unused capacity may be spent on additional significant substitutions.
+    if len(chosen) < cap:
+        chosen.extend([i for _, _, i in ranked if i not in chosen][:cap-len(chosen)])
+    to_verify = sorted(chosen, key=lambda i: float(result[i].get('start', 0)))
     for i in to_verify:
         if should_stop and should_stop():
             break

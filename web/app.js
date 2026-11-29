@@ -1,7 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const state = {id:null, view:'new', audio:'', text:'', all:false, project:null, projects:[], selected:null, page:0, clip:null, busy:false};
-const labels = {replacement:'Замена', omission:'Пропуск', repeat:'Повтор', extra:'Вне текста', uncertain:'Сомнительно', clipping:'Перегрузка', profanity:'Реплика', sound_event:'Звуковое событие', hum:'Гул', hiss:'Шипение', click:'Щелчок', level_jump:'Громкость', stress:'Ударение?', intonation:'Интонация?'};
+const labels = {manual:'Найдено вручную',replacement:'Замена', omission:'Пропуск', repeat:'Повтор', extra:'Вне текста', uncertain:'Сомнительно', clipping:'Перегрузка', profanity:'Реплика', sound_event:'Звуковое событие', hum:'Гул', hiss:'Шипение', click:'Щелчок', level_jump:'Громкость', stress:'Ударение?', intonation:'Интонация?'};
 const statuses = {ready:'Готов к проверке',running:'Идёт проверка',model_loading:'Загрузка моделей',pausing:'Приостанавливается',paused:'Пауза',completed:'Завершено',error:'Ошибка'};
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const shortName = path => path ? path.replaceAll('\\','/').split('/').pop() : '';
@@ -51,6 +51,23 @@ function renderIssues(issues){
  if(selected){$('selectedTime').textContent=selected.time;$('spokenText').textContent=selected.spoken||'—';$('expectedText').textContent=selected.expected||'—';$('issueReason').textContent=selected.reason||'Требует прослушивания';
  $('markFixed').disabled=selected.review==='fixed';$('markFalse').disabled=selected.review==='false';}
 }
+function parseTimecode(value){
+ const parts=String(value||'').trim().split(':');
+ if(!parts.length||parts.length>3||parts.some(x=>!/^\d+$/.test(x)))throw Error('Таймкод: чч:мм:сс или мм:сс');
+ if(parts.length>1&&parts.slice(1).some(x=>Number(x)>59))throw Error('Минуты и секунды должны быть от 00 до 59');
+ return parts.reduce((acc,x)=>acc*60+Number(x),0);
+}
+async function saveMissing(){
+ if(!state.id)return notify('Сначала открой проект.');
+ const time=$('missingTime').value, spoken=$('missingSpoken').value.trim(),expected=$('missingExpected').value.trim();
+ try{
+   const seconds=parseTimecode(time);
+   if(!spoken||!expected)throw Error('Заполни оба варианта текста.');
+   await invoke('add_missed_error',state.id,seconds,spoken,expected);
+   $('missingForm').classList.add('hidden');$('missingTime').value='';$('missingSpoken').value='';$('missingExpected').value='';
+   notify('Замечание сохранено и добавлено в Word-отчёт.');await refreshProject();
+ }catch(err){notify(err.message||err)}
+}
 async function choose(kind){try{const path=await invoke('pick_file',kind);if(path){state[kind]=path;$(kind==='audio'?'audioLabel':'textLabel').textContent=shortName(path)}}catch(e){notify(e.message||e)}}
 async function chooseFolder(){try{const pair=await invoke('pick_folder');if(!pair)return;state.audio=pair.audio;state.text=pair.text;$('audioLabel').textContent=shortName(pair.audio);$('textLabel').textContent=shortName(pair.text)}catch(e){notify(e.message||e)}}
 async function create(){if(!state.audio||!state.text)return notify('Выбери аудиозапись и рукопись.');if(state.busy)return;state.busy=true;const btn=$('createBtn');btn.disabled=true;btn.textContent='Создаём проект…';try{const id=await invoke('new_project',state.audio,state.text,+$('minutes').value,$('glossary').value);await refreshProjects();await openProject(id)}catch(e){notify('Не удалось начать проверку: '+(e.message||e))}finally{state.busy=false;btn.disabled=false;btn.innerHTML='Начать проверку <span>→</span>'}}
@@ -80,6 +97,10 @@ $('prevPage').onclick=()=>{state.page=Math.max(0,state.page-1);renderIssues(stat
 $('nextPage').onclick=()=>{state.page++;renderIssues(state.project.issues)};
 $('showAll').onchange=e=>{state.all=e.target.checked;state.page=0;refreshProject()};
 $('markFixed').onclick=()=>markIssue('fixed');$('markFalse').onclick=()=>markIssue('false');$('markTodo').onclick=()=>markIssue('todo');
+$('missingToggle').onclick=()=>{$('missingForm').classList.toggle('hidden')};
+$('missingCancel').onclick=()=>{$('missingForm').classList.add('hidden')};
+$('missingSave').onclick=saveMissing;
+$('rebuildReportsBtn').onclick=async ()=>{if(!state.id)return;try{await invoke('regenerate_reports',state.id);notify('Готовые Word-отчёты обновлены без повторного анализа аудио.');await refreshProject()}catch(err){notify(err.message||err)}};
 $('playBtn').onclick=playPause; $('playerSpeed').onchange=async e=>{try{applyPlayer(await invoke('set_speed',parseFloat(e.target.value)))}catch(err){notify(err.message||err)}};$('back10').onclick=()=>seekTo((state.clip?.position||0)-10);$('forward10').onclick=()=>seekTo((state.clip?.position||0)+10);
 $('timeline').addEventListener('change',e=>seekTo(+e.target.value));
 window.addEventListener('pywebviewready',async()=>{await tick();show(state.projects.length?'project':'new');if(state.projects.length){state.id=state.projects[0].id;await openProject(state.id)}setInterval(tick,2800)});
