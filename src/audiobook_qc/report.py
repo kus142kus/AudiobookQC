@@ -17,7 +17,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from .analysis import fmt_time, effective_severity
+from .analysis import (fmt_time, effective_severity, low_value_difference,
+                       close_inflection_candidate, chapter_heading_candidate, tokenize, normalize)
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -288,8 +289,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     editorial = [x for x in rows if _editorial_variant(x)]
     _p(d, f'Основные находки: {len(primary)}   |   Редакционные варианты: {len(editorial)}   |   Звук и произношение: {len(advisory)}',
        size=9.1, color='navy', bold=True, before=8, after=5)
-    _p(d, f'Всего сохранённых замечаний: {metadata.get("total", len(rows))}. '
-       'Автоматические замечания требуют проверки на слух. Ручные добавлены слушателем.',
+    _p(d, f'Машинных гипотез в полном журнале: {metadata.get("total", len(rows))}. '
+       'Это НЕ число ошибок диктора. Подтверждённые слушателем замечания отмечаются отдельно.',
        size=8.4, color='muted', after=3)
     if metadata.get('dual_mode'):
         _p(d, f'Независимая сверка: {metadata.get("dual_checked",0)} из '
@@ -297,8 +298,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                f'Режим: {metadata.get("verification_mode","fast")}.',
                size=8.5, color='muted', after=3)
     if metadata.get('dual_mode') and metadata.get('not_rechecked'):
-        _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '
-           'Это НЕ означает, что ошибки отсутствуют: кандидаты доступны в разделе «Показывать сомнительные».',
+        _p(d, f'Не прошли повторную речевую проверку: {metadata["not_rechecked"]} '
+           'предварительных расхождений (лимит выбранного режима). Они НЕ являются установленными ошибками.',
            size=8.3, color='amber_text', after=3)
     if metadata.get('dual_mode') and metadata.get('dual_unconfirmed'):
         _p(d, f'Проверены, но не получили независимого подтверждения: {metadata["dual_unconfirmed"]}. '
@@ -331,7 +332,10 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         # routine unverified candidates; these indicate possible blind spots.
         boundary_rows = [item for item in needs_listening if item.get('boundary_candidate')]
         other_rows = [item for item in needs_listening if not item.get('boundary_candidate')]
-        shown = boundary_rows + other_rows[:10]
+        # Rank unverified candidates by real listening value; sort selected
+        # entries by time so the narrator can check them efficiently.
+        high_value = sorted(other_rows, key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))[:10]
+        shown = sorted(boundary_rows + high_value, key=lambda x: float(x.get('start', 0)))
         for i, item in enumerate(shown, 1):
             _append_reading(table, item, i)
         if len(other_rows)>10:
@@ -390,6 +394,30 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     return d
 
 
+def _listening_priority(item: dict) -> int:
+    """Prefer meaningful unchecked passages, protecting contextual negation."""
+    kind = item.get('kind')
+    expected, spoken = item.get('expected', ''), item.get('spoken', '')
+    if kind == 'omission':
+        return 420 + min(30, len(tokenize(expected)))
+    if kind == 'repeat':
+        return 410
+    if kind == 'replacement':
+        if low_value_difference(spoken, expected):
+            return -100
+        if close_inflection_candidate(spoken, expected):
+            return 5
+        if chapter_heading_candidate(spoken, expected):
+            return 0
+        words = {normalize(w) for w in tokenize(spoken + ' ' + expected)}
+        if words & {'не', 'ни', 'нет', 'без'}:
+            return 390
+        return 200 + min(30, len(tokenize(expected)))
+    if kind == 'extra':
+        return 120 + min(30, len(tokenize(spoken)))
+    return 40
+
+
 def generate_report(path: Path, project: dict, issues: list[dict], start: float, end: float,
                     final: bool = False, reviews: dict | None = None):
     reviews = reviews or {}
@@ -416,8 +444,13 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
             continue
         if (item.get('boundary_candidate') or
+            (item.get('kind') == 'replacement' and
+             close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
+             item.get('dual_checked')) or
             (item.get('verification_skip') == 'budget' and
-             item.get('kind') in READING_KINDS)):
+             item.get('kind') in READING_KINDS and
+             not (item.get('kind') == 'replacement' and
+                  low_value_difference(item.get('spoken',''), item.get('expected',''))))):
             entry = item.copy()
             entry['review'] = reviews.get(item.get('id'), 'todo')
             needs_listening.append(entry)
