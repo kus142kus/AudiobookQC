@@ -245,7 +245,8 @@ def close_inflection_candidate(spoken: str, expected: str) -> bool:
     if len(left) != 1 or len(right) != 1:
         return False
     a, b = left[0], right[0]
-    if a == b or min(len(a), len(b)) < 7 or a in IMPORTANT_SHORT or b in IMPORTANT_SHORT:
+    if (a == b or min(len(a), len(b)) < 7 or a in IMPORTANT_SHORT or b in IMPORTANT_SHORT
+            or any(ch.isdigit() for ch in a+b)):
         return False
     if a.endswith(("ся", "сь")) != b.endswith(("ся", "сь")):
         return False
