@@ -235,6 +235,39 @@ def low_value_difference(spoken: str, expected: str) -> bool:
     return _compact(left) == _compact(right)
 
 
+def close_inflection_candidate(spoken: str, expected: str) -> bool:
+    """Hint for lower-priority review when ASR confuses similar word endings.
+
+    This does NOT mean the words are semantically interchangeable. A narrator
+    may really read the wrong ending: keep the original candidate in JSON.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = left[0], right[0]
+    if (a == b or min(len(a), len(b)) < 7 or a in IMPORTANT_SHORT or b in IMPORTANT_SHORT
+            or any(ch.isdigit() for ch in a+b)):
+        return False
+    if a.endswith(("ся", "сь")) != b.endswith(("ся", "сь")):
+        return False
+    common = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        common += 1
+    return common >= 6 and len(a) - common <= 2 and len(b) - common <= 2
+
+
+def chapter_heading_candidate(spoken: str, expected: str) -> bool:
+    """A numbered heading may be spoken as 'Глава первая': ranking hint only."""
+    left, right = _word_parts(spoken), _word_parts(expected)
+    all_words = left + right
+    return (any(word in ("глава", "главы", "главу") for word in all_words)
+            and any(word.isdigit() for word in all_words)
+            and any(word in NUMBER_FORMS for word in all_words))
+
+
+
 def effective_severity(issue: dict) -> str:
     """Conservative rank for old and new transcript candidates.
 
@@ -250,7 +283,12 @@ def effective_severity(issue: dict) -> str:
         return 'high'
     if issue.get('project_variant_allowed'):
         return 'review'
-    if kind == 'replacement' and pronunciation_equivalence(issue.get('spoken', ''), issue.get('expected', '')):
+    if kind == 'replacement' and (
+            low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
+            or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
+            or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
+        # Even two models can agree on spelling, a weak ending or a chapter
+        # title. Keep this as review evidence, not a primary error.
         return 'review'
     if issue.get('dual_confirmed') and original == 'high' and kind in ('replacement', 'extra', 'omission', 'repeat'):
         return 'high'

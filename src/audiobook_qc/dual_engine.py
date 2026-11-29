@@ -13,7 +13,8 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from .analysis import effective_severity, low_value_difference, pronunciation_equivalence, tokenize, normalize
+from .analysis import (effective_severity, low_value_difference, pronunciation_equivalence,
+                       close_inflection_candidate, chapter_heading_candidate, tokenize, normalize)
 from .verification import phrase_in
 from .offline import bundled_root, offline_environment
 
@@ -275,6 +276,14 @@ def classify_independent(issue: dict, second_text: str) -> dict:
                         'reason':'GigaAM не обнаружила устойчивого повтора в коротком фрагменте; '
                                  'предупреждение оставлено в полном журнале.'})
         return out
+    # Close endings are not proof of a narrator mistake even when both ASR
+    # systems return similar hypotheses; retain them for optional listening.
+    if issue['kind'] == 'replacement' and close_inflection_candidate(spoken, expected):
+        out.update({'severity':'review', 'dual_confirmed':False,
+                    'review_reason':'near_inflection',
+                    'reason':'Похожие окончания могут быть ошибкой распознавания или реальной оговоркой. '
+                             'При требовании дословности проверьте звук вручную.'})
+        return out
     heard_expected = bool(expected.strip()) and _reading_supported(issue, expected, second_text)
     heard_spoken = bool(spoken.strip()) and _reading_supported(issue, spoken, second_text)
     if heard_expected and heard_spoken:
@@ -353,15 +362,21 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
         if kind not in ('replacement', 'omission', 'extra', 'repeat'):
             return None
         expected, spoken = item.get('expected', ''), item.get('spoken', '')
-        if kind == 'replacement' and pronunciation_equivalence(spoken, expected):
+        if kind == 'replacement' and low_value_difference(spoken, expected):
+            # Keep raw evidence; do not spend a GigaAM call on the same
+            # spoken sequence written with different punctuation/hyphens.
             return None
         a, b = tokenize(expected), tokenize(spoken)
         both = a + b
         has_context = len(tokenize(item.get('before_anchor', ''))) >= 2 or len(tokenize(item.get('after_anchor', ''))) >= 2
         negated = bool({normalize(x) for x in both} & {'не','ни','нет','без'})
         if kind == 'replacement':
-            # "как/когда" and consequential short substitutions matter far
-            # more than 40-word near-duplicate alignment fragments.
+            # Meaning-changing words and structural mistakes outrank
+            # uncertain Russian endings and chapter labels.
+            if close_inflection_candidate(spoken, expected):
+                return 22
+            if chapter_heading_candidate(spoken, expected):
+                return 18
             if len(a) == len(b) == 1:
                 return (115 if has_context else 75) + (15 if negated else 0)
             return 65 + min(20, len(a)+len(b)) + (18 if negated else 0)
@@ -380,7 +395,7 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
         else:
             item['verification_eligible'] = False
             item['verification_skip'] = 'formal_variant' if (item.get('kind') == 'replacement' and
-                pronunciation_equivalence(item.get('spoken', ''), item.get('expected', ''))) else 'not_speech_candidate'
+                low_value_difference(item.get('spoken', ''), item.get('expected', ''))) else 'not_speech_candidate'
     # Do not starve structural mistakes with many one-word ASR differences:
     # cap the single-word replacement share at about half the budget.
     ranked.sort()
