@@ -1,3 +1,4 @@
+# Rebuild native Mac Apple Silicon + Windows x64 alongside preview platforms on the same commit.
 name: Audiobook QC 1.0 RC - offline release assets
 
 on:
