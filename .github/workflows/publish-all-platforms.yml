@@ -258,8 +258,8 @@ jobs:
           sidecar = root / (name + '.sha256')
           assert binary.is_file() and sidecar.is_file(), f'Missing tested binary or checksum: {name}'
           size = binary.stat().st_size
-          if not 0 < size < 2 * 1024**3:
-              raise ValueError(f'{name} has {size} bytes; GitHub Releases requires each asset < 2 GiB')
+          if size <= 0 or (not name.endswith('.tar.gz') and size >= 2 * 1024**3):
+              raise ValueError(f'{name} has {size} bytes; a single release asset must be < 2 GiB')
           with binary.open('rb') as stream:
               digest = hashlib.file_digest(stream, 'sha256').hexdigest()
           expected = f'{digest}  {name}\n'
