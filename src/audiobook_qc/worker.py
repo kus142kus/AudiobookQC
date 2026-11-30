@@ -254,12 +254,20 @@ def count_high_priority(issues: list[dict], report_policy: str | None) -> int:
     speech_kinds = frozenset(('replacement', 'omission', 'extra', 'repeat'))
     count = 0
     for issue in issues:
-        if issue.get('project_variant_allowed') or effective_severity(issue) != 'high':
+        if issue.get('project_variant_allowed'):
             continue
-        if (report_policy == 'dual-gigaam'
-                and issue.get('kind') in speech_kinds
-                and issue.get('dual_confirmed') is not True):
-            continue
+        if report_policy == 'dual-gigaam':
+            # Verified dual-mode projects use the calibrated report ranking.
+            if effective_severity(issue) != 'high':
+                continue
+            if (issue.get('kind') in speech_kinds
+                    and issue.get('dual_confirmed') is not True):
+                continue
+        else:
+            # Preserve the legacy, no-second-model counter contract.
+            # Real user-facing dual-mode counts still come from the UI.
+            if issue.get('severity') != 'high':
+                continue
         count += 1
     return count
 
