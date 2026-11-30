@@ -103,18 +103,12 @@ jobs:
               --notes-file "$RUNNER_TEMP/core-notes.md" --prerelease --draft
           fi
           test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
-          # Do not silently overwrite assets from a different checked build.
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
-            --jq '[.assets[].name]|join(" ")')
-          for item in AQC-Setup.exe AQC-Model.zip AudiobookQC-Mac.dmg; do
-            if [[ " $existing " == *" $item "* ]]; then
-              echo "Unexpected pre-existing draft asset $item; refusing unsafe overwrite" >&2
-              exit 1
-            fi
-          done
+          # Immutable source tag + hidden draft allows safe retries after
+          # interrupted uploads. Never clobber files in a public release.
           gh release upload "$TAG" release/AQC-Model.zip release/AQC-Model.zip.sha256 \
             release/AQC-Setup.exe release/AQC-Setup.exe.sha256 \
-            release/AudiobookQC-Mac.dmg release/AudiobookQC-Mac.dmg.sha256 -R "$GITHUB_REPOSITORY"
+            release/AudiobookQC-Mac.dmg release/AudiobookQC-Mac.dmg.sha256 \
+            -R "$GITHUB_REPOSITORY" --clobber
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/core-release.json"
           python - <<'PY'
           import json, os
