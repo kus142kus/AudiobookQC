@@ -282,18 +282,38 @@ jobs:
                               str(binary)], check=True)
           print('VERIFIED_FOR_PUBLIC_RELEASE', name, size, digest, flush=True)
           PY
-      - name: Upload verified package to HIDDEN draft
+      - name: Prepare upload list, splitting oversized Linux archives
+        shell: bash
+        env:
+          FILENAME: ${{ matrix.filename }}
+          TAG: ${{ needs.draft.outputs.tag }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/aqc-publish-files.txt"
+          if [[ "$FILENAME" == *.tar.gz ]]; then
+            python scripts/release_chunks.py \
+              --source "$RUNNER_TEMP/aqc-asset/$FILENAME" \
+              --tag "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --manifest "$manifest"
+          else
+            printf '%s\n' "$RUNNER_TEMP/aqc-asset/$FILENAME" \
+                           "$RUNNER_TEMP/aqc-asset/$FILENAME.sha256" > "$manifest"
+          fi
+          test -s "$manifest"
+      - name: Upload verified assets to HIDDEN draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
-          FILENAME: ${{ matrix.filename }}
         run: |
+          set -euo pipefail
           test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
-          gh release upload "$TAG" \
-            "$RUNNER_TEMP/aqc-asset/$FILENAME" \
-            "$RUNNER_TEMP/aqc-asset/$FILENAME.sha256" \
-            -R "$GITHUB_REPOSITORY" --clobber
+          while IFS= read -r item; do
+            test -s "$item"
+            test "$(stat -c '%s' "$item")" -lt 2147483648
+            gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY" --clobber
+          done < "$RUNNER_TEMP/aqc-publish-files.txt"
 
   publish:
     name: Publish ONLY after all six platform assets uploaded
