@@ -79,6 +79,32 @@ class DraftRESTTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'mismatch'):
             api.validate_release(bad,TAG,'e'*40)
 
+    def test_new_large_asset_uses_constant_memory_streaming_POST(self):
+        # A tiny fixture is enough to check the curl transfer mode that was
+        # exhausting runner RAM when uploading 1.5-2 GiB images and chunks.
+        from unittest.mock import MagicMock
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            file = Path(td)/'AudiobookQC-Mac-Intel-PREVIEW.dmg'
+            file.write_bytes(b'header-with-content-and-test-trailer')
+            release = sample()
+            payload = {'name':file.name, 'state':'uploaded',
+                       'size':file.stat().st_size,
+                       'digest':'sha256:'+api.sha256(file)}
+            completed = MagicMock(returncode=0, stdout=json.dumps(payload),
+                                  stderr='')
+            with (patch.dict('os.environ',{'GH_TOKEN':'test-fake-only'}),
+                  patch.object(api.subprocess,'run',return_value=completed) as execute):
+                api.upload_file(REPO,release,file)
+            argv=execute.call_args.args[0]
+            self.assertIn('--upload-file',argv)
+            self.assertEqual(argv[argv.index('--upload-file')+1],str(file))
+            self.assertIn('-X',argv)
+            self.assertEqual(argv[argv.index('-X')+1],'POST')
+            self.assertNotIn('--data-binary',argv)
+            self.assertNotIn('--data',argv)
+            self.assertTrue(execute.call_args.kwargs['capture_output'])
+
     def test_upload_existing_file_is_idempotent(self):
         with tempfile.TemporaryDirectory() as td:
             file=Path(td)/'AQC-Setup.exe'

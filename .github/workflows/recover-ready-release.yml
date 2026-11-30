@@ -1,3 +1,5 @@
+# Retry previously verified experimental assets using constant-memory streaming.
+# The workflow is idempotent and preserves the already public Windows/Mac core.
 name: Recover verified AudiobookQC prerelease from GitHub draft
 
 on:
