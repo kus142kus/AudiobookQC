@@ -316,13 +316,13 @@ jobs:
           done < "$RUNNER_TEMP/aqc-publish-files.txt"
 
   publish:
-    name: Publish ONLY after all six platform assets uploaded
+    name: Publish ONLY after every tested platform is uploaded
     needs: [resolve, draft, upload]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Verify all 12 release assets then make public
+      - name: Verify all package parts and checksums before publishing
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -340,20 +340,30 @@ jobs:
               raise ValueError('Refusing to publish: release was not a private prerelease draft')
           if release.get('target_commitish') != sha:
               raise ValueError('Release target SHA changed, publication blocked')
-          binaries = [
-              'AQC-Setup.exe', 'AQC-Model.zip', 'AudiobookQC-Mac.dmg',
-              'AudiobookQC-Mac-Intel-PREVIEW.dmg',
-              'AudiobookQC-Linux-x64-PREVIEW.tar.gz',
-              'AudiobookQC-Linux-ARM64-PREVIEW.tar.gz',
-          ]
-          wanted = set(binaries + [p+'.sha256' for p in binaries])
+          import re
+          core = ['AQC-Setup.exe', 'AQC-Model.zip',
+                  'AudiobookQC-Mac.dmg','AudiobookQC-Mac-Intel-PREVIEW.dmg']
+          wanted = set(core + [p+'.sha256' for p in core])
           found = {a['name']: a for a in release['assets']}
+          for platform in ('x64', 'ARM64'):
+              prefix = f'AudiobookQC-Linux-{platform}-PREVIEW'
+              installer = prefix+'-INSTALL.sh'
+              parts = sorted(n for n in found if re.fullmatch(
+                  re.escape(prefix)+r'\\.tar\\.gz\\.part\\d{2}', n))
+              if not parts or len(parts) > 40:
+                  raise ValueError(f'No valid Linux archive chunks for {platform}')
+              expected = [prefix+f'.tar.gz.part{i:02d}' for i in range(1,len(parts)+1)]
+              if parts != expected:
+                  raise ValueError(f'Noncontiguous Linux parts for {platform}')
+              for p in parts+[installer]:
+                  wanted.add(p)
+                  wanted.add(p+'.sha256')
           if set(found) != wanted:
               raise ValueError(f'Release incomplete: missing={wanted-set(found)} extra={set(found)-wanted}')
           for name, item in found.items():
               if item['state'] != 'uploaded' or item['size'] <= 0 or item['size'] >= 2*1024**3:
                   raise ValueError(f'Invalid uploaded release asset: {name}')
-          print('ALL_SIX_PLATFORMS_VERIFIED_RELEASE_READY', tag, sha, flush=True)
+          print('ALL_SUPPORTED_PLATFORM_PACKAGES_VERIFIED', tag, sha, flush=True)
           PY
           release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
