@@ -84,7 +84,10 @@ def cli_api(endpoint: str, *, fields: list[str] | None = None,
         cmd.extend(['-X', method])
     cmd.append(endpoint)
     for field in fields or ():
-        cmd.extend(['-f', field])
+        # REST expects JSON booleans for draft/prerelease, not form strings.
+        cmd.extend(['-F' if field in ('draft=true', 'draft=false',
+                                      'prerelease=true', 'prerelease=false')
+                    else '-f', field])
     p = subprocess.run(cmd, check=True, capture_output=True, text=True)
     return json.loads(p.stdout)
 
