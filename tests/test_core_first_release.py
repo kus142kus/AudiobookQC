@@ -42,6 +42,15 @@ class CoreFirstPublishContract(unittest.TestCase):
         self.assertIn("cmp \"$item.sha256\"",text)
         self.assertIn('scripts/release_chunks.py',text)
 
+    def test_old_automatic_runs_cancel_to_free_ci_capacity(self):
+        for name, family in (('build.yml','core'),
+                             ('platform-matrix-preview.yml','preview')):
+            _, obj=workflow(name)
+            self.assertEqual(obj['concurrency']['group'],
+                             'audiobookqc-'+family+'-${{ github.ref }}')
+            self.assertEqual(obj['concurrency']['cancel-in-progress'],
+                             "${{ github.event_name == 'push' }}")
+
     def test_rebuild_on_core_publisher_update(self):
         for name in ('build.yml','platform-matrix-preview.yml'):
             text,_=workflow(name)
