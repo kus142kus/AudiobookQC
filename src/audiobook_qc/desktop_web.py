@@ -93,17 +93,21 @@ class Bridge:
         filtered = []
         for issue in issues:
             if not uncertain:
-                if issue.get('project_variant_allowed'):
+                # The normal list is the concise, high-priority queue.
+                # Previously 'verification_skip == budget' bypassed both
+                # severity and independent-confirmation gates, displaying
+                # dozens of unverified ASR guesses as everyday findings.
+                # They remain accessible via "Показывать сомнительные".
+                if (issue.get('project_variant_allowed')
+                        or reviews.get(issue.get("id")) == "false"):
                     continue
-                if effective_severity(issue) != "high" and not issue.get('boundary_candidate') and issue.get('verification_skip') != 'budget' and issue.get("kind") not in ("sound_event","hum","hiss","click","level_jump","stress","intonation"):
+                if issue.get('boundary_candidate'):
+                    pass  # Never hide a potential 20-minute joint omission.
+                elif effective_severity(issue) != "high":
                     continue
-                if (job.get("report_policy") == "dual-gigaam"
-                        and issue.get("kind") in ("replacement", "omission", "extra", "repeat")
-                        and not issue.get("dual_confirmed")
-                        and not issue.get('boundary_candidate')
-                        and issue.get('verification_skip') != 'budget'):
-                    continue
-                if reviews.get(issue.get("id")) == "false":
+                elif (job.get("report_policy") == "dual-gigaam"
+                      and issue.get("kind") in ("replacement", "omission", "extra", "repeat")
+                      and issue.get("dual_confirmed") is not True):
                     continue
             filtered.append({"id": issue["id"], "start": issue.get("start", 0.0),
                              "end": issue.get("end", 0.0), "time": fmt_time(issue.get("start", 0)),
@@ -120,6 +124,7 @@ class Bridge:
                   "count": p.get("issue_count", 0)} for p in job.get("parts", [])]
         def selected_high(issue):
             return (effective_severity(issue) == 'high'
+                    and not issue.get('project_variant_allowed')
                     and reviews.get(issue.get('id')) != 'false'
                     and (job.get('report_policy') != 'dual-gigaam'
                          or issue.get('kind') not in ('replacement', 'omission', 'extra', 'repeat')
