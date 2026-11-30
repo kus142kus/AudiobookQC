@@ -84,7 +84,7 @@
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
-          <a class="btn" id="mac" href="https://github.com/kus142kus/AudiobookQC/releases/download/v1.0.0-rc.2-m4.1/AudiobookQC-Mac.dmg">↓ Скачать для Mac</a>
+          <a class="btn" id="mac" href="https://github.com/kus142kus/AudiobookQC/releases/download/v1.1.0-rc.2/AudiobookQC-Mac.dmg">↓ Скачать для Mac</a>
           <div class="hint" id="mac-hint">Открой DMG и перенеси AudiobookQC в «Программы».</div>
         </article>
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⊞</span>Windows</div><span class="tag">10 / 11 · x64</span></div>
@@ -125,54 +125,96 @@
   (()=>{
     'use strict';
     const repo='kus142kus/AudiobookQC';
-    // Deliberately pinned to tested release. Old v0.2/v0.9 assets are NEVER selected.
-    const tag='v1.0.0-rc.2-m4.1';
-    const base=`https://github.com/${repo}/releases/download/${tag}/`;
-    const assets={
-      mac:'AudiobookQC-Mac.dmg',
-      windows:'AQC-Setup.exe',
-      intel:'AudiobookQC-Mac-Intel-PREVIEW.dmg',
-      'linux-x64':'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',
-      'linux-arm64':'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh'
+    const api='https://api.github.com/repos/'+repo+'/releases?per_page=30';
+    const models={
+      mac:{name:'AudiobookQC-Mac.dmg'},
+      windows:{name:'AQC-Setup.exe',requires:['AQC-Model.zip']},
+      intel:{name:'AudiobookQC-Mac-Intel-PREVIEW.dmg'},
+      'linux-x64':{name:'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-x64-PREVIEW.tar.gz.part01']},
+      'linux-arm64':{name:'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01']}
     };
-    const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',intel:'Скачать',
-      'linux-x64':'Скачать','linux-arm64':'Скачать'};
+    // These are previously verified public assets; never invent future links.
+    // Fallback is deliberately identified as an unverified-for-freshness release.
+    const fallback={
+      mac:'v1.1.0-rc.2',
+      windows:'v1.0.0-rc.2-m4.1',
+      intel:'v1.0.0-rc.2-m4.1',
+      'linux-x64':'v1.0.0-rc.2-m4.1',
+      'linux-arm64':'v1.0.0-rc.2-m4.1'
+    };
+    const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
+      intel:'Скачать', 'linux-x64':'Скачать','linux-arm64':'Скачать'};
     const $=id=>document.getElementById(id);
-    function update(id, available){
+    const validTag=tag=>/^v[0-9][A-Za-z0-9._-]{0,100}$/.test(tag);
+    const url=(tag,name)=>'https://github.com/'+repo+'/releases/download/'+encodeURIComponent(tag)+'/'+encodeURIComponent(name);
+    function validAsset(asset,tag,name){
+      if(!asset||asset.name!==name||!(asset.size>0)||!validTag(tag))return false;
+      try{
+        const u=new URL(asset.browser_download_url);
+        return u.protocol==='https:'&&u.hostname==='github.com'&&
+          u.pathname==='/'+repo+'/releases/download/'+encodeURIComponent(tag)+'/'+encodeURIComponent(name);
+      }catch(e){return false;}
+    }
+    function has(release,name){
+      return Array.isArray(release.assets)&&
+        release.assets.some(x=>validAsset(x,release.tag_name,name));
+    }
+    function compatible(release,id){
+      if(!release||release.draft||!validTag(release.tag_name)||!release.prerelease)return false;
+      const model=models[id];
+      if(!has(release,model.name)||!has(release,model.name+'.sha256'))return false;
+      return (model.requires||[]).every(n=>has(release,n)&&
+        (n.endsWith('.zip')?has(release,n+'.sha256'):true));
+    }
+    function setLink(id,tag,stale){
       const a=$(id);
       if(!a)return;
-      if(available){a.href=base+encodeURIComponent(assets[id]);a.textContent=texts[id];a.classList.remove('disabled');a.removeAttribute('aria-disabled');}
-      else{a.removeAttribute('href');a.classList.add('disabled');a.setAttribute('aria-disabled','true');a.textContent='Пока недоступно';}
-      if(id==='windows'){$('windows-hint').textContent=available?'Один EXE. Модель загрузится автоматически при установке.':'Установщик готовится. Не скачивай старую версию.';}
-      if(id==='linux-x64')$('guide-x64').classList.toggle('show',available);
-      if(id==='linux-arm64')$('guide-arm64').classList.toggle('show',available);
+      if(!tag){a.removeAttribute('href');a.classList.add('disabled');a.setAttribute('aria-disabled','true');a.textContent='Пока недоступно';}
+      else{
+        a.href=url(tag,models[id].name);
+        a.classList.remove('disabled');
+        a.removeAttribute('aria-disabled');
+        a.textContent=texts[id];
+      }
+      const note=tag?'Релиз '+tag+(stale?' · актуальность не проверена':''):'Публичный файл ещё не опубликован';
+      if(id==='mac')$('mac-hint').textContent=tag?'Открой DMG и перенеси AudiobookQC в «Программы». '+note:note;
+      if(id==='windows')$('windows-hint').textContent=tag?'Один EXE, модель загрузится при установке из того же релиза. '+note:note;
+      if(id==='linux-x64')$('guide-x64').classList.toggle('show',!!tag);
+      if(id==='linux-arm64')$('guide-arm64').classList.toggle('show',!!tag);
+      if(id==='intel'||id.startsWith('linux-')){
+        a.title=note;
+        a.setAttribute('aria-label',(texts[id]||'Скачать')+'. '+note);
+      }
     }
-    function validateAsset(a,name){
-      try{const u=new URL(a.browser_download_url);return a.name===name&&a.size>0&&u.protocol==='https:'&&u.hostname==='github.com'&&u.pathname===`/${repo}/releases/download/${tag}/${encodeURIComponent(name)}`;}
-      catch(_){return false;}
+    function pick(releases,id){
+      return releases.find(r=>compatible(r,id));
     }
     async function check(){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),9000);
       try{
-        const controller=new AbortController();
-        const timeout=setTimeout(()=>controller.abort(),9000);
-        let response;
-        try{response=await fetch(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`,{
-          headers:{Accept:'application/vnd.github+json'},signal:controller.signal,cache:'no-store'});}
-        finally{clearTimeout(timeout);}
-        if(!response.ok)throw Error(`GitHub API ${response.status}`);
+        const response=await fetch(api,{headers:{Accept:'application/vnd.github+json'},
+                                        signal:controller.signal,cache:'no-store'});
+        if(!response.ok)throw Error('GitHub API '+response.status);
         const data=await response.json();
-        if(data.draft||data.tag_name!==tag||!Array.isArray(data.assets))throw Error('Release unavailable');
-        const found=new Map(data.assets.map(a=>[a.name,a]));
-        for(const [id,name] of Object.entries(assets))update(id,validateAsset(found.get(name)||{},name));
-        $('release-status').textContent='Версия '+tag+' · тестовая';
-        $('footer-version').textContent='версия '+tag;
+        if(!Array.isArray(data))throw Error('Bad release list');
+        // API results are newest first; sorting protects against unusual order.
+        const releases=data.filter(r=>r&&!r.draft).sort((a,b)=>
+          (Date.parse(b.published_at||b.created_at||0)||0)-
+          (Date.parse(a.published_at||a.created_at||0)||0));
+        for(const id of Object.keys(models)){
+          const release=pick(releases,id);
+          setLink(id,release&&release.tag_name,false);
+        }
+        const mac=pick(releases,'mac');
+        $('release-status').textContent=mac?'Mac: '+mac.tag_name+' · тестовая версия':'Актуальных Mac-сборок нет';
+        $('footer-version').textContent=mac?'версия '+mac.tag_name:'предварительная версия';
       }catch(err){
-        // Screenshots confirm these public assets exist. Keep those links working
-        // during GitHub API rate limits. NEVER guess Windows availability.
-        for(const id of ['mac','intel','linux-x64','linux-arm64'])update(id,true);
-        update('windows',false);
-        $('release-status').textContent='Версия RC2 · сведения о Windows временно недоступны';
-      }
+        // Do not falsely claim old downloads are current during API outages.
+        for(const id of Object.keys(models))setLink(id,fallback[id],true);
+        $('release-status').textContent='GitHub недоступен: ссылки на предыдущие проверенные релизы';
+        $('footer-version').textContent='релиз-кандидат';
+      }finally{clearTimeout(timeout);}
     }
     check();
   })();
