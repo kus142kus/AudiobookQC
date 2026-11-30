@@ -27,6 +27,8 @@ permissions:
 jobs:
   build:
     name: Offline ${{ matrix.target }}
+    env:
+      AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -303,6 +305,8 @@ jobs:
 
   release:
     name: Publish tested one-click beta (explicit opt-in only)
+    env:
+      AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_beta == true
     runs-on: ubuntu-24.04

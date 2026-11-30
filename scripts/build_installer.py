@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -30,6 +31,16 @@ GENERATED = DIST / 'AudiobookQC.generated.iss'
 MAX_ASSET = 2 * 1024**3
 RELEASE_TAG = 'v1.0.0-rc.2'
 REPO = 'kus142kus/AudiobookQC'
+
+
+def selected_release_tag() -> str:
+    """Immutable CI releases use a commit-specific tag, never the older RC2."""
+    tag = os.environ.get('AQC_RELEASE_TAG') or RELEASE_TAG
+    if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', tag):
+        raise ValueError(f'Invalid AQC_RELEASE_TAG: {tag!r}')
+    return tag
+
+
 MODEL_REL = Path('_internal/models/medium')
 
 
@@ -105,9 +116,10 @@ def prepare(app: Path = APP, staged: Path = STAGED, model_zip: Path = MODEL_ZIP)
             raise RuntimeError('Model ZIP unexpectedly contains files outside Whisper model directory')
     if model_zip.stat().st_size >= MAX_ASSET:
         raise RuntimeError('Model ZIP exceeds GitHub Releases per-asset limit')
+    release_tag = selected_release_tag()
     manifest = {
-        'tag': RELEASE_TAG,
-        'url': f'https://github.com/{REPO}/releases/download/{RELEASE_TAG}/AQC-Model.zip',
+        'tag': release_tag,
+        'url': f'https://github.com/{REPO}/releases/download/{release_tag}/AQC-Model.zip',
         'model_zip': model_zip.name,
         'model_bytes': model_zip.stat().st_size,
         # Inno Setup ExternalSize for extractarchive must be the UNCOMPRESSED sum,
