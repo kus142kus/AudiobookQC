@@ -7,6 +7,9 @@ on:
       - 'src/**'
       - 'tests/**'
       - '.github/workflows/fast-quality-check.yml'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/publish-all-platforms.yml'
+      - 'scripts/**'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +25,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install only pure regression-test dependencies
-        run: python -m pip install 'python-docx>=1.2,<2'
+        run: python -m pip install 'python-docx>=1.2,<2' 'PyYAML>=6,<7'
       - name: Static syntax check
         run: python -m compileall -q src tests
       - name: Reproduce actual report metadata and semantic-safety regressions
@@ -32,3 +35,12 @@ jobs:
           python -m unittest discover -s tests -p 'test_v1_critical_short_words.py' -v
           python -m unittest discover -s tests -p 'test_precision_report.py' -v
           python -m unittest discover -s tests -p 'test_stage_b_boundaries.py' -v
+          python -m unittest discover -s tests -p 'test_immutable_release.py' -v
+          AQC_RELEASE_TAG=v1.1.0-rc.$(printf 'a%.0s' {1..40}) python scripts/verify_release_contract.py
+          python - <<'PY'
+          import yaml
+          for file in ('.github/workflows/build.yml','.github/workflows/publish-all-platforms.yml'):
+              doc=yaml.load(open(file,encoding='utf-8'),Loader=yaml.BaseLoader)
+              assert 'on' in doc and 'jobs' in doc and isinstance(doc['jobs'],dict)
+              print('YAML_VALID',file)
+          PY
