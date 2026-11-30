@@ -7,7 +7,9 @@ name: Publish AudiobookQC - Windows macOS Linux
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['Audiobook QC - additional platforms PREVIEW']
+    # The second successful source-matched workflow finishes the release.
+    # This avoids racing a Linux/Intel preview against an unfinished Mac build.
+    workflows: ['Audiobook QC - additional platforms PREVIEW', 'Audiobook QC 1.0 RC - offline release assets']
     types: [completed]
 
 permissions:
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   resolve:
     name: Find or build matching tested assets
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     outputs:
@@ -61,6 +63,23 @@ jobs:
           def api(path):
               return json.loads(gh('api', path))
 
+          auto = os.environ.get('AUTO_MODE') == 'true'
+          actual_main_sha = api(f'repos/{repo}/commits/main')['sha']
+
+          def skip_old_or_incomplete(reason):
+              # An old workflow's successful completion is not an error and
+              # must never publish over or amend the latest release.
+              print('RELEASE_SKIPPED:', reason, flush=True)
+              summary = os.environ.get('GITHUB_STEP_SUMMARY')
+              if summary:
+                  with open(summary, 'a', encoding='utf-8') as stream:
+                      stream.write(f'AudiobookQC release skipped: {reason}\\n')
+              raise SystemExit(0)
+
+          if auto and requested_sha != actual_main_sha:
+              skip_old_or_incomplete(
+                  f'old workflow SHA {requested_sha[:12]}; current main {actual_main_sha[:12]}')
+
           def runs(workflow):
               result = api(f'repos/{repo}/actions/workflows/{workflow}/runs'
                            '?branch=main&status=success&per_page=100')
@@ -89,11 +108,10 @@ jobs:
 
           pair = existing_pair()
           if pair is None:
-              if os.environ.get('AUTO_MODE') == 'true':
-                  raise RuntimeError('Automatic release blocked: no successful, nonexpired '
-                                     'Mac/Windows and preview builds from the EXACT same commit.')
+              if auto:
+                  skip_old_or_incomplete(
+                      f'waiting for both successful source-matched native and preview runs {requested_sha[:12]}')
               # A publication must never combine different code revisions.
-              actual_main_sha = api(f'repos/{repo}/commits/main')['sha']
               if actual_main_sha != requested_sha:
                   raise RuntimeError('main changed while preparing publication. Re-run this workflow.')
               print('No matching non-expired build pair; starting BOTH workflows on main.', flush=True)
@@ -145,6 +163,7 @@ jobs:
   draft:
     name: Prepare hidden prerelease
     needs: resolve
+    if: needs.resolve.outputs.source_sha != ''
     runs-on: ubuntu-24.04
     env:
       AQC_RELEASE_TAG: v1.1.0-rc.${{ needs.resolve.outputs.source_sha }}
@@ -209,6 +228,7 @@ jobs:
   upload:
     name: Verify and upload ${{ matrix.artifact }}
     needs: [resolve, draft]
+    if: needs.resolve.outputs.source_sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     strategy:
@@ -351,6 +371,7 @@ jobs:
   publish:
     name: Publish ONLY after every tested platform is uploaded
     needs: [resolve, draft, upload]
+    if: needs.resolve.outputs.source_sha != ''
     runs-on: ubuntu-24.04
     permissions:
       contents: write
