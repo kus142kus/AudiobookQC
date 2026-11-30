@@ -26,7 +26,6 @@ class CoreFirstPublishContract(unittest.TestCase):
         self.assertIn('AudiobookQC-Mac.dmg',text)
         self.assertIn('COMPLETE_CORE_RELEASE_SAFE_TO_PUBLISH',text)
         self.assertIn('draft=false',text)
-        self.assertIn('return',str(type(obj))) if False else None
         self.assertNotIn('Linux-x64',text)
         self.assertNotIn('needs: preview',text)
 
@@ -35,7 +34,8 @@ class CoreFirstPublishContract(unittest.TestCase):
         self.assertEqual(obj['concurrency']['group'],'audiobookqc-release-publish')
         core,_=workflow('publish-core.yml')
         self.assertIn('group: audiobookqc-release-publish',core)
-        self.assertIn('same commit',text.lower())
+        self.assertIn("if sha != requested_sha",text)
+        self.assertIn("baseline['head_sha'] != sha",text)
         self.assertIn('isPrerelease',text)
         self.assertIn('Already published verified extra',text)
         self.assertIn('Matching core package already public',text)
