@@ -41,11 +41,11 @@ class ReviewVisibilityTests(unittest.TestCase):
 
     def project(self,uncertain):
         bridge=Bridge.__new__(Bridge)
-        with patch('audiobook_qc.desktop_web.worker.load_job',return_value=self.job), \\
-             patch('audiobook_qc.desktop_web.worker.all_issues',return_value=self.items), \\
-             patch('audiobook_qc.desktop_web.worker.read_json',return_value={'rejected':'false'}), \\
-             patch('audiobook_qc.desktop_web.worker.get_book_rules',return_value={'allowed':[]}), \\
-             patch('audiobook_qc.desktop_web.worker.job_dir',return_value=Path(tempfile.gettempdir())):
+        with (patch('audiobook_qc.desktop_web.worker.load_job',return_value=self.job),
+              patch('audiobook_qc.desktop_web.worker.all_issues',return_value=self.items),
+              patch('audiobook_qc.desktop_web.worker.read_json',return_value={'rejected':'false'}),
+              patch('audiobook_qc.desktop_web.worker.get_book_rules',return_value={'allowed':[]}),
+              patch('audiobook_qc.desktop_web.worker.job_dir',return_value=Path(tempfile.gettempdir()))):
             return bridge.get_project(self.job['id'],uncertain)
 
     def test_normal_view_is_short_and_preserves_meaning_changes(self):
@@ -62,10 +62,10 @@ class ReviewVisibilityTests(unittest.TestCase):
             self.assertIn(item,ids)
 
     def test_part_high_priority_count_matches_validated_severity(self):
-        self.assertEqual(count_high_priority(self.items,'dual-gigaam'),4)
-        # 2 true semantic replacements + 1 manual + 1 project variant
-        # are represented here, while near-inflections and budget candidates
-        # cannot become countable confirmed findings.
+        self.assertEqual(count_high_priority(self.items,'dual-gigaam'),3)
+        # Raw part counters still include 'rejected' before the listener's
+        # feedback; UI review-aware high_count excludes that entry. Allowed
+        # book variants and near-inflections are not counted as high.
 
 if __name__ == '__main__':
     unittest.main()
