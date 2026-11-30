@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/platform-matrix-preview.yml'
       - '.github/workflows/build.yml'
+      - '.github/workflows/publish-core.yml'
+      - '.github/workflows/publish-all-platforms.yml'
       - 'src/**'
       - 'web/**'
       - 'tests/**'

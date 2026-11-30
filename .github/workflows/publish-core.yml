@@ -1,0 +1,129 @@
+name: Publish AudiobookQC core automatic
+
+on:
+  workflow_run:
+    workflows: ['Audiobook QC 1.0 RC - offline release assets']
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: audiobookqc-release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish validated Mac Apple Silicon and Windows x64 prerelease
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Identify latest build and stop on stale source
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
+          if [[ "$latest" != "$SHA" ]]; then
+            echo "Stale build $SHA; latest $latest. Its matching newer build will publish instead."
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Download ONLY artifacts from the same successful native run
+        if: steps.source.outputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: AQC-*
+          merge-multiple: true
+          path: release
+      - name: Validate source tag and unmodified package checksums
+        id: tag
+        if: steps.source.outputs.publish == 'true'
+        shell: bash
+        env:
+          AQC_RELEASE_TAG: v1.1.0-rc.${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python scripts/verify_release_contract.py --github-output
+          python scripts/check_release_assets.py --verify \
+            release/AQC-Setup.exe release/AQC-Model.zip release/AudiobookQC-Mac.dmg
+          for item in AQC-Setup.exe AQC-Model.zip AudiobookQC-Mac.dmg; do
+            test -s "release/$item"
+            test -s "release/$item.sha256"
+            test "$(stat -c '%s' "release/$item")" -lt 2147483648
+          done
+      - name: Publish complete core prerelease (never overwrite mismatched binaries)
+        if: steps.source.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
+            test "$ref_sha" = "$SHA" || { echo 'Existing release tag points elsewhere' >&2; exit 1; }
+            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
+            if [[ "$draft" = false ]]; then
+              mkdir -p "$RUNNER_TEMP/existing"
+              for item in AQC-Setup.exe AQC-Model.zip AudiobookQC-Mac.dmg; do
+                gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$item.sha256" -D "$RUNNER_TEMP/existing"
+                cmp "release/$item.sha256" "$RUNNER_TEMP/existing/$item.sha256" \
+                  || { echo "Existing public $item does not match this build" >&2; exit 1; }
+              done
+              echo "Already publicly published exactly these checked core files: $TAG"
+              exit 0
+            fi
+          else
+            cat > "$RUNNER_TEMP/core-notes.md" <<'NOTES'
+          # AudiobookQC — бесплатный локальный корректор аудиокниг
+
+          **Тестовая версия.** Подходит для Windows 10/11 x64 и Mac с Apple Silicon (M1–M4).
+
+          * Windows: скачайте только `AQC-Setup.exe`. Установка один раз скачает `AQC-Model.zip` из **этого же релиза**, проверит SHA-256 и затем приложение будет работать без интернета.
+          * Mac Apple Silicon: скачайте `AudiobookQC-Mac.dmg`. Модели уже внутри. Приложение может быть не подписано/notarized.
+          * Mac Intel / Linux — отдельные экспериментальные пакеты появятся, только если они прошли проверки той же версии.
+
+          Автоматические тесты проверяют сборку, но **не доказывают полноту нахождения оговорок**. Проверяйте таймкоды на слух. Не отключайте защитные механизмы системы.
+          NOTES
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+              --title "AudiobookQC $TAG — Mac M1–M4 / Windows x64 (pre-release)" \
+              --notes-file "$RUNNER_TEMP/core-notes.md" --prerelease --draft
+          fi
+          test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+          # Immutable source tag + hidden draft allows safe retries after
+          # interrupted uploads. Never clobber files in a public release.
+          gh release upload "$TAG" release/AQC-Model.zip release/AQC-Model.zip.sha256 \
+            release/AQC-Setup.exe release/AQC-Setup.exe.sha256 \
+            release/AudiobookQC-Mac.dmg release/AudiobookQC-Mac.dmg.sha256 \
+            -R "$GITHUB_REPOSITORY" --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/core-release.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          obj=json.loads((Path(os.environ['RUNNER_TEMP'])/'core-release.json').read_text())
+          files=['AQC-Setup.exe','AQC-Model.zip','AudiobookQC-Mac.dmg']
+          names={a['name']:a for a in obj['assets']}
+          for n in files+[n+'.sha256' for n in files]:
+              if n not in names or names[n]['state']!='uploaded' or not 0<names[n]['size']<2*1024**3:
+                  raise ValueError(f'Incomplete release, cannot make public: {n}')
+          assert obj['draft'] and obj['prerelease']
+          assert obj['target_commitish']==os.environ['SHA']
+          print('COMPLETE_CORE_RELEASE_SAFE_TO_PUBLISH')
+          PY
+          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+            -F draft=false -F prerelease=true >/dev/null
+          echo "Public prerelease: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
