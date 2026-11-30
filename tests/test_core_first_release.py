@@ -24,8 +24,10 @@ class CoreFirstPublishContract(unittest.TestCase):
         self.assertIn('AQC-Setup.exe',text)
         self.assertIn('AQC-Model.zip',text)
         self.assertIn('AudiobookQC-Mac.dmg',text)
-        self.assertIn('COMPLETE_CORE_RELEASE_SAFE_TO_PUBLISH',text)
-        self.assertIn('draft=false',text)
+        self.assertIn('scripts/release_draft_api.py ensure',text)
+        self.assertIn('scripts/release_draft_api.py upload',text)
+        self.assertIn('scripts/release_draft_api.py publish',text)
+        self.assertIn('--local release',text)
         self.assertNotIn('Linux-x64',text)
         self.assertNotIn('needs: preview',text)
 
@@ -36,10 +38,10 @@ class CoreFirstPublishContract(unittest.TestCase):
         self.assertIn('group: audiobookqc-release-publish',core)
         self.assertIn("if sha != requested_sha",text)
         self.assertIn("baseline['head_sha'] != sha",text)
-        self.assertIn('isPrerelease',text)
-        self.assertIn('Already published verified extra',text)
-        self.assertIn('Matching core package already public',text)
-        self.assertIn("cmp \"$item.sha256\"",text)
+        self.assertIn('scripts/release_draft_api.py ensure',text)
+        self.assertIn('scripts/release_draft_api.py upload',text)
+        self.assertIn('scripts/release_draft_api.py publish',text)
+        self.assertIn('--file "$item"',text)
         self.assertIn('scripts/release_chunks.py',text)
 
     def test_old_automatic_runs_cancel_to_free_ci_capacity(self):

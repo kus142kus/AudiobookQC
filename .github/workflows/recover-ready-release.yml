@@ -1,0 +1,70 @@
+name: Recover verified AudiobookQC prerelease from GitHub draft
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/recover-ready-release.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: audiobookqc-release-publish
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify the already built Mac and Windows source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: f1ee88d1899b0c050eb09ee2b511507c790c9e6e
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          for run in 46449334440 46449334649; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion')
+            test "$result" = success || { echo "::error::Previous tested run $run not successful"; exit 1; }
+          done
+      - name: Publish preverified draft by its numeric ID, with server SHA256 checks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v1.1.0-rc.f1ee88d1899b0c050eb09ee2b511507c790c9e6e
+          SOURCE_SHA: f1ee88d1899b0c050eb09ee2b511507c790c9e6e
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/known.json" <<'JSON'
+          {
+            "AQC-Model.zip":"e615f6ba45da8c0b7c8a0252ee15b426071652b26f851305a03c688d7efb2db3",
+            "AQC-Model.zip.sha256":"242c4ecf0f897b215db65639a6a10dbf9d9e2fcc56edc4641323fc355beb0bf",
+            "AQC-Setup.exe":"e0dfd707cfe8c271daa225c6ec0c9ce2f2e8af5ae2b77b15a104d7de467f9aa6",
+            "AQC-Setup.exe.sha256":"54b252a6597c291d1fae92adc0d78251c8d250e53d592ad6a3617c2c9d882c3c",
+            "AudiobookQC-Mac.dmg":"53c37f3be659d086b29f0a557d72e20d87bc8b23da7632b01afa250483db3673",
+            "AudiobookQC-Mac.dmg.sha256":"18a1a2ebd4a6b4461e5306c42d610e985baf8d9b9fd00bffa66185f30bbefd0d"
+          }
+          JSON
+          python scripts/release_draft_api.py publish \
+            --tag "$TAG" --sha "$SOURCE_SHA" --known "$RUNNER_TEMP/known.json"
+          # This GET succeeds after the draft is published, not before.
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.html_url'
+      - name: Ask GitHub to append tested Linux and Intel assets (no rebuild)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: f1ee88d1899b0c050eb09ee2b511507c790c9e6e
+        run: |
+          if gh workflow run publish-all-platforms.yml -R "$GITHUB_REPOSITORY" \
+            --ref main -f source_sha="$SOURCE_SHA"; then
+            echo "Preview asset publication dispatched for previously tested source SHA"
+          else
+            echo "::warning::Core release published, but optional Linux/Intel dispatch failed. No core rollback."
+          fi
