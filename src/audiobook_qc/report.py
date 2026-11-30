@@ -298,8 +298,9 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                f'Режим: {metadata.get("verification_mode","fast")}.',
                size=8.5, color='muted', after=3)
     if metadata.get('dual_mode') and metadata.get('not_rechecked'):
-        _p(d, f'Не прошли повторную речевую проверку: {metadata["not_rechecked"]} '
-           'предварительных расхождений (лимит выбранного режима). Они НЕ являются установленными ошибками.',
+        _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '
+           'Эти предварительные расхождения отложены по лимиту выбранного режима. '
+           'Они НЕ являются установленными ошибками диктора.',
            size=8.3, color='amber_text', after=3)
     if metadata.get('dual_mode') and metadata.get('dual_unconfirmed'):
         _p(d, f'Проверены, но не получили независимого подтверждения: {metadata["dual_unconfirmed"]}. '
