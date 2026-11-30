@@ -25,7 +25,7 @@ class ReleaseChunkTests(unittest.TestCase):
             bundle=root/'AudiobookQC-Linux-x64-PREVIEW.tar.gz'
             with tarfile.open(bundle, 'w:gz') as tar:
                 info=tarfile.TarInfo('AudiobookQC/AudiobookQC')
-                data=b'ABC' * 170
+                data=bytes(range(256)) * 10
                 info.mode=0o755
                 info.size=len(data)
                 tar.addfile(info, io.BytesIO(data))
