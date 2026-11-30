@@ -70,7 +70,23 @@ class AutomaticReleaseRaceTests(unittest.TestCase):
                        REQUEST_SHA=request, AUTO_MODE='true',
                        FAKE_MAIN_SHA=main, FAKE_CASE=case,
                        GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
-            result = subprocess.run([sys.executable,'-c',resolve_script()],
+            # On Windows, subprocess.resolve('gh') finds GitHub's installed
+            # gh.exe, not a mock script named "gh" on PATH. Intercept inside
+            # the child process and invoke the fixture using Python directly
+            # on Windows, Linux and macOS. No GitHub token/network is needed.
+            source = resolve_script()
+            bootstrap = (
+                "import subprocess, sys\\n"
+                "original_run = subprocess.run\\n"
+                f"mock_gh = {str(gh)!r}\\n"
+                "def injected_run(command, *args, **kwargs):\\n"
+                "    if isinstance(command, (list, tuple)) and command and command[0] == 'gh':\\n"
+                "        command = [sys.executable, mock_gh, *command[1:]]\\n"
+                "    return original_run(command, *args, **kwargs)\\n"
+                "subprocess.run = injected_run\\n"
+                f"exec(compile({source!r}, '<release-resolver>', 'exec'))\\n"
+            )
+            result = subprocess.run([sys.executable, '-c', bootstrap],
                                     env=env,capture_output=True,text=True,timeout=12)
             return result, output.read_text() if output.exists() else ''
 
