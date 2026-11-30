@@ -63,7 +63,7 @@ jobs:
             test -s "release/$item.sha256"
             test "$(stat -c '%s' "release/$item")" -lt 2147483648
           done
-      - name: Publish complete core prerelease (never overwrite mismatched binaries)
+      - name: Publish complete core prerelease by numeric release ID
         if: steps.source.outputs.publish == 'true'
         shell: bash
         env:
@@ -72,58 +72,27 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
-            test "$ref_sha" = "$SHA" || { echo 'Existing release tag points elsewhere' >&2; exit 1; }
-            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
-            if [[ "$draft" = false ]]; then
-              mkdir -p "$RUNNER_TEMP/existing"
-              for item in AQC-Setup.exe AQC-Model.zip AudiobookQC-Mac.dmg; do
-                gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$item.sha256" -D "$RUNNER_TEMP/existing"
-                cmp "release/$item.sha256" "$RUNNER_TEMP/existing/$item.sha256" \
-                  || { echo "Existing public $item does not match this build" >&2; exit 1; }
-              done
-              echo "Already publicly published exactly these checked core files: $TAG"
-              exit 0
-            fi
-          else
-            cat > "$RUNNER_TEMP/core-notes.md" <<'NOTES'
+          cat > "$RUNNER_TEMP/core-notes.md" <<'NOTES'
           # AudiobookQC — бесплатный локальный корректор аудиокниг
 
-          **Тестовая версия.** Подходит для Windows 10/11 x64 и Mac с Apple Silicon (M1–M4).
-
-          * Windows: скачайте только `AQC-Setup.exe`. Установка один раз скачает `AQC-Model.zip` из **этого же релиза**, проверит SHA-256 и затем приложение будет работать без интернета.
-          * Mac Apple Silicon: скачайте `AudiobookQC-Mac.dmg`. Модели уже внутри. Приложение может быть не подписано/notarized.
-          * Mac Intel / Linux — отдельные экспериментальные пакеты появятся, только если они прошли проверки той же версии.
-
-          Автоматические тесты проверяют сборку, но **не доказывают полноту нахождения оговорок**. Проверяйте таймкоды на слух. Не отключайте защитные механизмы системы.
+          **Тестовая версия.** Windows 10/11 x64 и Mac с Apple Silicon (M1–M4).
+          Windows: скачайте один AQC-Setup.exe; модель из того же релиза
+          устанавливается автоматически с проверкой SHA-256.
+          Mac: AudiobookQC-Mac.dmg содержит модели и работает локально.
+          Подпись и нотариальное заверение Apple не гарантированы.
+          Дополнительные Linux и Mac Intel доступны только после собственных тестов.
+          Машинные замечания требуют прослушивания, они не доказанные ошибки.
           NOTES
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-              --title "AudiobookQC $TAG — Mac M1–M4 / Windows x64 (pre-release)" \
-              --notes-file "$RUNNER_TEMP/core-notes.md" --prerelease --draft
-          fi
-          test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
-          # Immutable source tag + hidden draft allows safe retries after
-          # interrupted uploads. Never clobber files in a public release.
-          gh release upload "$TAG" release/AQC-Model.zip release/AQC-Model.zip.sha256 \
-            release/AQC-Setup.exe release/AQC-Setup.exe.sha256 \
-            release/AudiobookQC-Mac.dmg release/AudiobookQC-Mac.dmg.sha256 \
-            -R "$GITHUB_REPOSITORY" --clobber
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/core-release.json"
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          obj=json.loads((Path(os.environ['RUNNER_TEMP'])/'core-release.json').read_text())
-          files=['AQC-Setup.exe','AQC-Model.zip','AudiobookQC-Mac.dmg']
-          names={a['name']:a for a in obj['assets']}
-          for n in files+[n+'.sha256' for n in files]:
-              if n not in names or names[n]['state']!='uploaded' or not 0<names[n]['size']<2*1024**3:
-                  raise ValueError(f'Incomplete release, cannot make public: {n}')
-          assert obj['draft'] and obj['prerelease']
-          assert obj['target_commitish']==os.environ['SHA']
-          print('COMPLETE_CORE_RELEASE_SAFE_TO_PUBLISH')
-          PY
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
-            -F draft=false -F prerelease=true >/dev/null
-          echo "Public prerelease: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          # GitHub's release-by-tag endpoint returns 404 for hidden drafts.
+          # The REST helper resolves and verifies by the numerical release ID.
+          python scripts/release_draft_api.py ensure --tag "$TAG" --sha "$SHA" \
+            --notes "$(cat "$RUNNER_TEMP/core-notes.md")"
+          for file in AQC-Model.zip AQC-Model.zip.sha256 \
+                      AQC-Setup.exe AQC-Setup.exe.sha256 \
+                      AudiobookQC-Mac.dmg AudiobookQC-Mac.dmg.sha256; do
+            python scripts/release_draft_api.py upload --tag "$TAG" --sha "$SHA" \
+              --file "release/$file"
+          done
+          python scripts/release_draft_api.py publish --tag "$TAG" --sha "$SHA" \
+            --local release
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.html_url'
