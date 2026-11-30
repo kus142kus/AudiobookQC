@@ -45,7 +45,7 @@ jobs:
           cat > "$RUNNER_TEMP/known.json" <<'JSON'
           {
             "AQC-Model.zip":"e615f6ba45da8c0b7c8a0252ee15b426071652b26f851305a03c688d7efb2db3",
-            "AQC-Model.zip.sha256":"242c4ecf0f897b215db65639a6a10dbf9d9e2fcc56edc4641323fc355beb0bf",
+            "AQC-Model.zip.sha256":"242c4ecf0f897b215dbb65639a6a10dbf9d9e2fcc56edc4641323fc355beb0bf",
             "AQC-Setup.exe":"e0dfd707cfe8c271daa225c6ec0c9ce2f2e8af5ae2b77b15a104d7de467f9aa6",
             "AQC-Setup.exe.sha256":"54b252a6597c291d1fae92adc0d78251c8d250e53d592ad6a3617c2c9d882c3c",
             "AudiobookQC-Mac.dmg":"53c37f3be659d086b29f0a557d72e20d87bc8b23da7632b01afa250483db3673",
