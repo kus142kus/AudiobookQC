@@ -207,23 +207,10 @@ jobs:
           archives. Mac binaries are not guaranteed to be signed or notarized.
           Do not treat ASR findings as automatically proven errors: listen to flagged audio.
           NOTES
-          # The release tag must reference the binaries' source commit, not this new workflow commit.
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
-            prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease')
-            ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
-            test "$ref_sha" = "$SHA" || { echo "Existing tag $TAG points to a different commit" >&2; exit 1; }
-            test "$prerelease" = true || { echo "Refusing to overwrite stable release $TAG" >&2; exit 1; }
-            if [ "$draft" = true ]; then
-              echo "Resuming same-commit hidden draft release $TAG"
-            else
-              echo "Core Windows/Mac prerelease already public; adding only tested extras $TAG"
-            fi
-          else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-              --title "AudiobookQC $TAG - Windows, macOS, Linux (preview)" \
-              --notes-file "$RUNNER_TEMP/aqc-release-notes.md" --draft --prerelease
-          fi
+          # An unpublished draft is accessible by numeric ID only;
+          # a tag lookup may return 404 until it becomes public.
+          python scripts/release_draft_api.py ensure --tag "$TAG" --sha "$SHA" \
+            --notes "$(cat "$RUNNER_TEMP/aqc-release-notes.md")"
 
   upload:
     name: Verify and upload ${{ matrix.artifact }}
@@ -319,53 +306,19 @@ jobs:
                            "$RUNNER_TEMP/aqc-asset/$FILENAME.sha256" > "$manifest"
           fi
           test -s "$manifest"
-      - name: Upload verified assets to HIDDEN draft
+      - name: Add checksum-verified assets to release by numeric ID
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
-          GROUP: ${{ matrix.group }}
+          SHA: ${{ needs.resolve.outputs.source_sha }}
         run: |
           set -euo pipefail
-          is_draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
-          if [ "$is_draft" = false ] && [ "$GROUP" = core ]; then
-            # Core installer/model binaries were already published, from this
-            # source SHA. Never re-upload them; compare original checksums.
-            name="${{ matrix.filename }}"
-            mkdir -p "$RUNNER_TEMP/existing"
-            gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
-              -p "$name.sha256" -D "$RUNNER_TEMP/existing"
-            cmp "$RUNNER_TEMP/aqc-asset/$name.sha256" \
-                "$RUNNER_TEMP/existing/$name.sha256"
-            echo "Matching core package already public: $name"
-            exit 0
-          fi
           while IFS= read -r item; do
             test -s "$item"
             test "$(stat -c '%s' "$item")" -lt 2147483648
-            if [ "$is_draft" = true ]; then
-              gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY" --clobber
-            else
-              filename=$(basename "$item")
-              if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
-                --jq '.assets[].name' | grep -Fqx "$filename"; then
-                if [[ "$filename" == *.sha256 ]]; then
-                  mkdir -p "$RUNNER_TEMP/existing"
-                  gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
-                    -p "$filename" -D "$RUNNER_TEMP/existing"
-                  cmp "$item" "$RUNNER_TEMP/existing/$filename"
-                else
-                  sidecar="$filename.sha256"
-                  mkdir -p "$RUNNER_TEMP/existing"
-                  gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
-                    -p "$sidecar" -D "$RUNNER_TEMP/existing"
-                  cmp "$item.sha256" "$RUNNER_TEMP/existing/$sidecar"
-                fi
-                echo "Already published verified extra: $filename"
-              else
-                gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY"
-              fi
-            fi
+            python scripts/release_draft_api.py upload --tag "$TAG" --sha "$SHA" \
+              --file "$item"
           done < "$RUNNER_TEMP/aqc-publish-files.txt"
 
   publish:
@@ -376,6 +329,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
       - name: Verify all package parts and checksums before publishing
         shell: bash
         env:
@@ -383,7 +339,13 @@ jobs:
           TAG: ${{ needs.draft.outputs.tag }}
           SHA: ${{ needs.resolve.outputs.source_sha }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/aqc-release.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.release_draft_api import get_release
+          obj=get_release(os.environ['GITHUB_REPOSITORY'],os.environ['TAG'],os.environ['SHA'])
+          (Path(os.environ['RUNNER_TEMP'])/'aqc-release.json').write_text(json.dumps(obj))
+          PY
           python - <<'PY'
           import json, os, pathlib
           p = pathlib.Path(os.environ['RUNNER_TEMP'])/'aqc-release.json'
@@ -419,9 +381,5 @@ jobs:
                   raise ValueError(f'Invalid uploaded release asset: {name}')
           print('ALL_SUPPORTED_PLATFORM_PACKAGES_VERIFIED', tag, sha, flush=True)
           PY
-          release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')
-          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
-              -F draft=false -F prerelease=true >/dev/null
-          fi
-          echo "Verified full cross-platform prerelease https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          python scripts/release_draft_api.py publish --tag "$TAG" --sha "$SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.html_url'
