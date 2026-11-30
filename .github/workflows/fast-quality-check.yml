@@ -39,6 +39,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_immutable_release.py' -v
           python -m unittest discover -s tests -p 'test_release_env_scope.py' -v
           python -m unittest discover -s tests -p 'test_clean_review_ui.py' -v
+          python -m unittest discover -s tests -p 'test_stage_a_quality_contract.py' -v
           python -m unittest discover -s tests -p 'test_website_dynamic_links.py' -v
           python -m unittest discover -s tests -p 'test_release_version_single_source.py' -v
           python -m unittest discover -s tests -p 'test_release_integrity.py' -v
