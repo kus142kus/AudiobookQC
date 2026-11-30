@@ -6,6 +6,9 @@ name: Publish AudiobookQC - Windows macOS Linux
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['Audiobook QC - additional platforms PREVIEW']
+    types: [completed]
 
 permissions:
   contents: write
@@ -18,6 +21,7 @@ concurrency:
 jobs:
   resolve:
     name: Find or build matching tested assets
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     outputs:
@@ -31,7 +35,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUEST_SHA: ${{ github.sha }}
+          REQUEST_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          AUTO_MODE: ${{ github.event_name == 'workflow_run' }}
           GH_REPO: ${{ github.repository }}
         run: |
           python - <<'PY'
@@ -72,6 +77,8 @@ jobs:
               preview = runs('platform-matrix-preview.yml')
               for candidate in preview:
                   sha = candidate['head_sha']
+                  if sha != requested_sha:
+                      continue
                   for baseline in core:
                       if baseline['head_sha'] != sha:
                           continue
@@ -82,6 +89,9 @@ jobs:
 
           pair = existing_pair()
           if pair is None:
+              if os.environ.get('AUTO_MODE') == 'true':
+                  raise RuntimeError('Automatic release blocked: no successful, nonexpired '
+                                     'Mac/Windows and preview builds from the EXACT same commit.')
               # A publication must never combine different code revisions.
               actual_main_sha = api(f'repos/{repo}/commits/main')['sha']
               if actual_main_sha != requested_sha:
@@ -136,6 +146,8 @@ jobs:
     name: Prepare hidden prerelease
     needs: resolve
     runs-on: ubuntu-24.04
+    env:
+      AQC_RELEASE_TAG: v1.1.0-rc.${{ needs.resolve.outputs.source_sha }}
     permissions:
       contents: write
     outputs:
