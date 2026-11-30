@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import posixpath
 from pathlib import Path
 import re
 import tarfile
@@ -37,12 +38,21 @@ def check_tar(path: Path) -> None:
     with tarfile.open(path, 'r:gz') as tar:
         seen_exe = False
         for member in tar:
-            name = member.name.lstrip('./')
+            name = member.name
+            while name.startswith('./'):
+                name = name[2:]
             p = Path(name)
             if (not name or p.is_absolute() or '..' in p.parts
-                    or p.parts[0] != 'AudiobookQC'
-                    or member.issym() or member.islnk()):
+                    or p.parts[0] != 'AudiobookQC'):
                 raise ValueError(f'Unsafe archive member: {member.name}')
+            if member.issym() or member.islnk():
+                # PyInstaller Linux bundles legitimately contain internal
+                # symlinks. Allow those, but reject absolute/outside targets.
+                target = (posixpath.normpath(posixpath.join(posixpath.dirname(name),
+                          member.linkname)) if member.issym()
+                          else posixpath.normpath(member.linkname))
+                if not target.startswith('AudiobookQC/'):
+                    raise ValueError(f'Unsafe link target: {member.name} -> {member.linkname}')
             if name == 'AudiobookQC/AudiobookQC' and member.isfile():
                 seen_exe = True
         if not seen_exe:
