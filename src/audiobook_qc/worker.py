@@ -12,7 +12,8 @@ import tempfile
 import threading
 import traceback
 
-from .analysis import compare, tokenize, detect_unscripted_profanity, attach_sentence_context
+from .analysis import (compare, tokenize, detect_unscripted_profanity,
+                       attach_sentence_context, effective_severity)
 from .acoustics import inspect_wav
 from .report import generate_report
 from .book_rules import apply_book_rules, pair_key
@@ -253,7 +254,7 @@ def count_high_priority(issues: list[dict], report_policy: str | None) -> int:
     speech_kinds = frozenset(('replacement', 'omission', 'extra', 'repeat'))
     count = 0
     for issue in issues:
-        if issue.get('severity') != 'high':
+        if issue.get('project_variant_allowed') or effective_severity(issue) != 'high':
             continue
         if (report_policy == 'dual-gigaam'
                 and issue.get('kind') in speech_kinds
