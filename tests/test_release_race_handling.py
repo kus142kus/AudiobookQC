@@ -76,15 +76,15 @@ class AutomaticReleaseRaceTests(unittest.TestCase):
             # on Windows, Linux and macOS. No GitHub token/network is needed.
             source = resolve_script()
             bootstrap = (
-                "import subprocess, sys\\n"
-                "original_run = subprocess.run\\n"
-                f"mock_gh = {str(gh)!r}\\n"
-                "def injected_run(command, *args, **kwargs):\\n"
-                "    if isinstance(command, (list, tuple)) and command and command[0] == 'gh':\\n"
-                "        command = [sys.executable, mock_gh, *command[1:]]\\n"
-                "    return original_run(command, *args, **kwargs)\\n"
-                "subprocess.run = injected_run\\n"
-                f"exec(compile({source!r}, '<release-resolver>', 'exec'))\\n"
+                "import subprocess, sys\n"
+                "original_run = subprocess.run\n"
+                f"mock_gh = {str(gh)!r}\n"
+                "def injected_run(command, *args, **kwargs):\n"
+                "    if isinstance(command, (list, tuple)) and command and command[0] == 'gh':\n"
+                "        command = [sys.executable, mock_gh, *command[1:]]\n"
+                "    return original_run(command, *args, **kwargs)\n"
+                "subprocess.run = injected_run\n"
+                f"exec(compile({source!r}, '<release-resolver>', 'exec'))\n"
             )
             result = subprocess.run([sys.executable, '-c', bootstrap],
                                     env=env,capture_output=True,text=True,timeout=12)
