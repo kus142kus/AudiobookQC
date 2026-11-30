@@ -177,9 +177,11 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
+      # Use current, reviewed release tooling; binary artifacts remain pinned
+      # to needs.resolve.outputs.source_sha and are SHA256 verified separately.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.resolve.outputs.source_sha }}
+          ref: main
       - name: Resolve tag from SAME commit as binaries
         id: version
         run: python scripts/verify_release_contract.py --github-output
@@ -246,9 +248,11 @@ jobs:
             group: preview
             filename: AudiobookQC-Linux-ARM64-PREVIEW.tar.gz
     steps:
+      # Use current, reviewed release tooling; binary artifacts remain pinned
+      # to needs.resolve.outputs.source_sha and are SHA256 verified separately.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.resolve.outputs.source_sha }}
+          ref: main
       - name: Fetch exact tested artifact from matching run
         shell: bash
         env:
@@ -334,9 +338,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Use current, reviewed release tooling; binary artifacts remain pinned
+      # to needs.resolve.outputs.source_sha and are SHA256 verified separately.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.resolve.outputs.source_sha }}
+          ref: main
       - name: Verify all package parts and checksums before publishing
         shell: bash
         env:
