@@ -139,7 +139,10 @@ def upload_file(repo: str, release: dict, path: Path) -> None:
            '-X','POST', '-H','Authorization: Bearer ' + token,
            '-H','Accept: application/vnd.github+json',
            '-H','Content-Type: application/octet-stream',
-           '--data-binary','@' + str(path),address]
+           # curl --data-binary @file loads the entire 1.5-2 GiB file into RAM
+           # (OOM on GitHub runners). -T streams it from disk; -X POST keeps
+           # the exact GitHub Release Asset API method rather than PUT.
+           '--upload-file',str(path),address]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f'Asset upload failed: {name}: {p.stderr[-1000:]}')
