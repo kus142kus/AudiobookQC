@@ -27,8 +27,6 @@ permissions:
 jobs:
   build:
     name: Offline ${{ matrix.target }}
-    env:
-      AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -246,6 +244,8 @@ jobs:
       - name: Prepare Windows model ZIP and application core automatically
         if: runner.os == 'Windows'
         shell: bash
+        env:
+          AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
         run: python scripts/build_installer.py --prepare
       - name: Build one-click Windows installer with automatic model installation
         if: runner.os == 'Windows'
