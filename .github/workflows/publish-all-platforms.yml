@@ -266,15 +266,8 @@ jobs:
           if sidecar.read_text(encoding='ascii') != expected:
               raise ValueError(f'Original SHA256 checksum mismatch: {name}')
           if name.endswith('.tar.gz'):
-              with tarfile.open(binary, mode='r:gz') as bundle:
-                  members = bundle.getmembers()
-                  paths = [m.name for m in members]
-                  if 'AudiobookQC/AudiobookQC' not in paths:
-                      raise ValueError('Linux archive has no AudiobookQC executable')
-                  for member in members:
-                      p = pathlib.PurePosixPath(member.name)
-                      if p.is_absolute() or '..' in p.parts or p.parts[0] != 'AudiobookQC':
-                          raise ValueError(f'Unexpected Linux archive member {member.name}')
+              from scripts.release_chunks import check_tar
+              check_tar(binary)
           else:
               # Existing project verifier validates ZIP entries, EXE signature and DMG size.
               import subprocess, sys
