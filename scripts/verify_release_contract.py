@@ -29,6 +29,12 @@ def check(root: Path = ROOT) -> str:
             and any(isinstance(x, ast.Name) and x.id == 'RELEASE_TAG' for x in node.targets)]
     if len(tags) != 1 or not isinstance(tags[0], str) or not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', tags[0]):
         raise ValueError('Missing or invalid RELEASE_TAG in Windows installer')
+    # The source default is retained for old release reproducibility. Fresh
+    # CI runs supply a unique, source-commit-specific tag to both build and
+    # publication jobs. Never silently publish a new installer as RC2.
+    selected_tag = os.environ.get('AQC_RELEASE_TAG') or tags[0]
+    if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', selected_tag):
+        raise ValueError(f'Invalid AQC_RELEASE_TAG override: {selected_tag!r}')
     text = workflow.read_text(encoding='utf-8')
     found = re.findall(r'^\s+tag_name:\s*(.+?)\s*$', text, flags=re.M)
     if found != [TAG_EXPRESSION]:
@@ -48,8 +54,8 @@ def check(root: Path = ROOT) -> str:
             'inputs.publish_beta == true' not in release or 'default: false' not in text or
             'target_commitish: ${{ github.sha }}' not in release):
         raise ValueError('Release must be an explicit prerelease opt-in tied to the built commit')
-    print('AQC_RELEASE_CONTRACT_OK', tags[0], flush=True)
-    return tags[0]
+    print('AQC_RELEASE_CONTRACT_OK', selected_tag, flush=True)
+    return selected_tag
 
 
 def main() -> None:
