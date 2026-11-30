@@ -6,6 +6,11 @@ name: Publish AudiobookQC - Windows macOS Linux
 
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 'Optional previously tested 40-digit source SHA for safe release recovery'
+        required: false
+        type: string
   workflow_run:
     # The second successful source-matched workflow finishes the release.
     # This avoids racing a Linux/Intel preview against an unfinished Mac build.
@@ -37,7 +42,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUEST_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          REQUEST_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha || github.sha }}
           AUTO_MODE: ${{ github.event_name == 'workflow_run' }}
           GH_REPO: ${{ github.repository }}
         run: |
