@@ -1,0 +1,95 @@
+"""Regression: GitHub drafts must be located by release ID, not REST /tags/URL."""
+import hashlib
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import release_draft_api as api
+
+SHA = 'f1ee88d1899b0c050eb09ee2b511507c790c9e6e'
+TAG = 'v1.1.0-rc.' + SHA
+REPO = 'kus142kus/AudiobookQC'
+
+
+def sample(draft=True):
+    return {'id': 42, 'tag_name': TAG, 'target_commitish': SHA,
+            'draft': draft, 'prerelease': True, 'assets': []}
+
+
+class DraftRESTTests(unittest.TestCase):
+    def test_find_draft_via_list_and_id_without_tag_lookup(self):
+        calls = []
+        def fake(endpoint, **kwargs):
+            calls.append(endpoint)
+            if endpoint.endswith('/releases?per_page=100'):
+                return [sample()]
+            if endpoint.endswith('/releases/42'):
+                return sample()
+            raise AssertionError('Forbidden endpoint: '+endpoint)
+        with patch.object(api,'cli_api',side_effect=fake):
+            actual = api.get_release(REPO,TAG,SHA)
+        self.assertEqual(actual['id'],42)
+        self.assertNotIn('/releases/tags/',str(calls))
+
+    def test_existing_asset_must_match_server_sha_and_size(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            assets = []
+            for name in api.CORE:
+                payload = (name+'-real-content').encode()
+                sidecar=(hashlib.sha256(payload).hexdigest()+'  '+name+'\n').encode()
+                for fn, data in ((name,payload),(name+'.sha256',sidecar)):
+                    (root/fn).write_bytes(data)
+                    assets.append({'name':fn,'size':len(data),
+                                   'state':'uploaded',
+                                   'digest':'sha256:'+hashlib.sha256(data).hexdigest()})
+            release=sample()
+            release['assets']=assets
+            api.verify_core(release,local=root)
+            assets[0]['digest']='sha256:'+'0'*64
+            with self.assertRaisesRegex(ValueError,'SHA256'):
+                api.verify_core(release,local=root)
+
+    def test_preexisting_draft_published_by_id_without_tag_url(self):
+        release=sample()
+        assets=[]
+        for name in api.CORE:
+            for fn in (name,name+'.sha256'):
+                assets.append({'name':fn,'size':4,'state':'uploaded',
+                               'digest':'sha256:'+'a'*64})
+        release['assets']=assets
+        published=dict(release,draft=False)
+        calls=[]
+        def fake(endpoint, *, fields=None, method=None):
+            calls.append((endpoint,fields,method))
+            if endpoint.endswith('/releases/42') and method=='PATCH':
+                self.assertIn('draft=false',fields)
+                return published
+            if endpoint.endswith('/releases/42'):
+                return release
+            raise AssertionError(endpoint)
+        with patch.object(api,'cli_api',side_effect=fake):
+            result=api.publish_by_id(REPO,release)
+        self.assertIs(result,published)
+        self.assertFalse(any('/releases/tags/' in c[0] for c in calls))
+
+    def test_rejects_cross_commit_release(self):
+        bad=sample()
+        with self.assertRaisesRegex(ValueError,'mismatch'):
+            api.validate_release(bad,TAG,'e'*40)
+
+    def test_upload_existing_file_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as td:
+            file=Path(td)/'AQC-Setup.exe'
+            file.write_bytes(b'validated setup content')
+            r=sample()
+            r['assets']=[{'name':file.name,'size':file.stat().st_size,
+                          'state':'uploaded','digest':'sha256:'+api.sha256(file)}]
+            with patch.object(api,'subprocess') as sub:
+                api.upload_file(REPO,r,file)
+                sub.run.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
