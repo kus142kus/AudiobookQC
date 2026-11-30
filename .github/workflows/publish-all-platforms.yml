@@ -15,7 +15,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: audiobookqc-all-platforms-release
+  group: audiobookqc-release-publish
   cancel-in-progress: false
 
 jobs:
@@ -191,10 +191,15 @@ jobs:
           # The release tag must reference the binaries' source commit, not this new workflow commit.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
-            test "$draft" = true || { echo "Release $TAG is already public; refusing to overwrite it" >&2; exit 1; }
+            prerelease=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq '.isPrerelease')
             ref_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
             test "$ref_sha" = "$SHA" || { echo "Existing tag $TAG points to a different commit" >&2; exit 1; }
-            echo "Resuming existing hidden draft release $TAG"
+            test "$prerelease" = true || { echo "Refusing to overwrite stable release $TAG" >&2; exit 1; }
+            if [ "$draft" = true ]; then
+              echo "Resuming same-commit hidden draft release $TAG"
+            else
+              echo "Core Windows/Mac prerelease already public; adding only tested extras $TAG"
+            fi
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
               --title "AudiobookQC $TAG - Windows, macOS, Linux (preview)" \
@@ -299,13 +304,48 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.draft.outputs.tag }}
+          GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
-          test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true
+          is_draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
+          if [ "$is_draft" = false ] && [ "$GROUP" = core ]; then
+            # Core installer/model binaries were already published, from this
+            # source SHA. Never re-upload them; compare original checksums.
+            name="${{ matrix.filename }}"
+            mkdir -p "$RUNNER_TEMP/existing"
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+              -p "$name.sha256" -D "$RUNNER_TEMP/existing"
+            cmp "$RUNNER_TEMP/aqc-asset/$name.sha256" \
+                "$RUNNER_TEMP/existing/$name.sha256"
+            echo "Matching core package already public: $name"
+            exit 0
+          fi
           while IFS= read -r item; do
             test -s "$item"
             test "$(stat -c '%s' "$item")" -lt 2147483648
-            gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY" --clobber
+            if [ "$is_draft" = true ]; then
+              gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY" --clobber
+            else
+              filename=$(basename "$item")
+              if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
+                --jq '.assets[].name' | grep -Fqx "$filename"; then
+                if [[ "$filename" == *.sha256 ]]; then
+                  mkdir -p "$RUNNER_TEMP/existing"
+                  gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+                    -p "$filename" -D "$RUNNER_TEMP/existing"
+                  cmp "$item" "$RUNNER_TEMP/existing/$filename"
+                else
+                  sidecar="$filename.sha256"
+                  mkdir -p "$RUNNER_TEMP/existing"
+                  gh release download "$TAG" -R "$GITHUB_REPOSITORY" \
+                    -p "$sidecar" -D "$RUNNER_TEMP/existing"
+                  cmp "$item.sha256" "$RUNNER_TEMP/existing/$sidecar"
+                fi
+                echo "Already published verified extra: $filename"
+              else
+                gh release upload "$TAG" "$item" -R "$GITHUB_REPOSITORY"
+              fi
+            fi
           done < "$RUNNER_TEMP/aqc-publish-files.txt"
 
   publish:
@@ -329,8 +369,8 @@ jobs:
           release = json.loads(p.read_text(encoding='utf-8'))
           tag = os.environ['TAG']
           sha = os.environ['SHA']
-          if not release['draft'] or not release['prerelease']:
-              raise ValueError('Refusing to publish: release was not a private prerelease draft')
+          if not release['prerelease']:
+              raise ValueError('Refusing to modify a stable release')
           if release.get('target_commitish') != sha:
               raise ValueError('Release target SHA changed, publication blocked')
           import re
@@ -359,6 +399,8 @@ jobs:
           print('ALL_SUPPORTED_PLATFORM_PACKAGES_VERIFIED', tag, sha, flush=True)
           PY
           release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.id')
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
-            -F draft=false -F prerelease=true >/dev/null
-          echo "Published all six binaries to https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = true ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+              -F draft=false -F prerelease=true >/dev/null
+          fi
+          echo "Verified full cross-platform prerelease https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
