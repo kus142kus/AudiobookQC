@@ -24,6 +24,11 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: audiobookqc-preview-${{ github.ref }}
+  # New source supersedes previous automatic builds; manual releases stay protected.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 permissions:
   contents: read
   actions: read

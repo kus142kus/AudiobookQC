@@ -23,6 +23,11 @@ on:
       - '.github/workflows/publish-all-platforms.yml'
       - 'installer/**'
 
+concurrency:
+  group: audiobookqc-core-${{ github.ref }}
+  # New source supersedes previous automatic builds; manual releases stay protected.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 permissions:
   contents: read
 
