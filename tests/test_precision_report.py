@@ -32,6 +32,15 @@ class PrecisionReportTests(unittest.TestCase):
         self.assertTrue(low_value_difference('голубовато прозрачном',
                                              'голубовато-прозрачном'))
         self.assertTrue(low_value_difference('где либо', 'где-либо'))
+        # Father's actual Nov 29 report contained several guaranteed
+        # spelling/abbreviation artifacts, while 'как/когда' was an
+        # actionable spoken replacement. Protect both sides of that tradeoff.
+        for expected, spoken in [('св','Святой'),
+                                 ('XIV','четырнадцатым'),
+                                 ('ваз','вас')]:
+            with self.subTest(expected=expected,spoken=spoken):
+                self.assertTrue(low_value_difference(spoken,expected))
+                self.assertEqual('review',effective_severity(self.issue(expected,spoken)))
         # Acoustically identical Russian homophones are NOT recorder errors
         # merely because ASR chose another spelling.
         for expected, spoken in [('кампания','компания'),
