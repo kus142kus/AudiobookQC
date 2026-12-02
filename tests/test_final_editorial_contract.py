@@ -40,6 +40,9 @@ class FinalEditorialContract(unittest.TestCase):
             self.item('budget','replacement','Он не вернулся','Он вернулся',
                       580,dual_checked=False,dual_confirmed=False,
                       rechecked=False,verification_skip='budget'),
+            self.item('failed','omission','возможно пропущенное предложение','—',900,
+                      severity='review',dual_checked=False,dual_confirmed=False,
+                      rechecked=False,verification_skip='error'),
             self.item('boundary','omission','потерянный целый абзац','—',1200,
                       severity='review',dual_checked=False,dual_confirmed=False,
                       rechecked=False,boundary_candidate=True),
@@ -61,7 +64,8 @@ class FinalEditorialContract(unittest.TestCase):
             all_=doc_text(extended)
             for needed in ('городе','доме','00:05:24',
                            '00:06:20','потерянный целый абзац',
-                           '00:20:00','Он не вернулся'):
+                           '00:20:00','Он не вернулся',
+                           'возможно пропущенное предложение'):
                 self.assertIn(needed,one)
             self.assertIn('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ',one)
             for unneeded in ('несчастий','несчастья','Спекулятивный щелчок',
