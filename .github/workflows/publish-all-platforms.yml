@@ -171,7 +171,7 @@ jobs:
     if: needs.resolve.outputs.source_sha != ''
     runs-on: ubuntu-24.04
     env:
-      AQC_RELEASE_TAG: v1.1.0-rc.${{ needs.resolve.outputs.source_sha }}
+      AQC_RELEASE_TAG: v2.0.0-beta.${{ needs.resolve.outputs.source_sha }}
     permissions:
       contents: write
     outputs:
@@ -195,7 +195,7 @@ jobs:
           cat > "$RUNNER_TEMP/aqc-release-notes.md" <<'NOTES'
           # AudiobookQC - cross-platform release candidate
 
-          An **experimental prerelease**, not a verified stable 1.0.
+          **AudiobookQC 2.0 Beta**: experimental prerelease. Neural recognition accuracy has not been measured on the user's actual audiobook.
 
           | System | Download | Status |
           | --- | --- | --- |

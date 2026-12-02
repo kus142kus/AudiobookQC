@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 from urllib.parse import quote
 
 
@@ -96,11 +97,21 @@ def get_release(repo: str, tag: str, commit_sha: str, *,
                 create: bool = False, notes: str = '') -> dict:
     if not REPO_RE.fullmatch(repo) or not TAG_RE.fullmatch(tag) or not SHA_RE.fullmatch(commit_sha):
         raise ValueError('Invalid repo, tag or commit SHA')
-    # 'GET /releases/tags/TAG' is unreliable for hidden drafts; list by ID.
-    releases = cli_api(f'repos/{repo}/releases?per_page=100')
-    selected = [r for r in releases if r.get('tag_name') == tag]
-    if len(selected) > 1:
-        raise ValueError('Ambiguous release tag')
+    # GitHub's release-by-tag endpoint returns 404 for drafts. Even the
+    # list endpoint can lag after the preceding workflow step created a draft.
+    # Retry boundedly; otherwise the next upload fails "release does not exist".
+    selected = []
+    for attempt in range(7):
+        releases = cli_api(f'repos/{repo}/releases?per_page=100')
+        selected = [r for r in releases if r.get('tag_name') == tag]
+        if len(selected) > 1:
+            raise ValueError('Ambiguous release tag')
+        if selected:
+            break
+        if create:
+            break
+        if attempt < 6:
+            time.sleep(2)
     if selected:
         release = cli_api(f'repos/{repo}/releases/{selected[0]["id"]}')
     elif create:
@@ -111,7 +122,7 @@ def get_release(repo: str, tag: str, commit_sha: str, *,
             'draft=true', 'prerelease=true'
         ])
     else:
-        raise ValueError('Release does not exist: ' + tag)
+        raise ValueError('Release does not exist after bounded retries: ' + tag)
     validate_release(release, tag, commit_sha)
     return release
 

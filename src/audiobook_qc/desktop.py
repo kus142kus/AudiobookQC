@@ -212,7 +212,7 @@ def app_window():
 class App:
     def __init__(self, window: tk.Tk):
         self.root = window
-        window.title('Audiobook QC — Проверка озвучки')
+        window.title('Audiobook QC 2.0 Beta — Проверка озвучки')
         window.configure(bg=BG)
         window.geometry('1240x820')
         window.minsize(820, 560)
@@ -667,18 +667,22 @@ class App:
         self._issue_rows=[]
         self.tree.delete(*self.tree.get_children())
         for issue in issues:
-            if (not self.show_uncertain.get() and (issue.get('project_variant_allowed') or
-                (effective_severity(issue) != 'high' and not issue.get('boundary_candidate')
-                 and issue.get('verification_skip') != 'budget'))):
-                continue
-            if (not self.show_uncertain.get() and job.get('report_policy') == 'dual-gigaam'
-                    and issue.get('kind') in ('replacement', 'omission', 'extra', 'repeat')
-                    and not issue.get('dual_confirmed')
-                    and not issue.get('boundary_candidate')
-                    and issue.get('verification_skip') != 'budget'):
-                continue
-            if reviews.get(issue['id'])=='false' and not self.show_uncertain.get():
-                continue
+            if not self.show_uncertain.get():
+                # Keep the optional Tk fallback consistent with the main
+                # offline webview. Deferred ASR guesses must never appear in
+                # the default findings simply because second-model budget
+                # was exhausted.
+                if (issue.get('project_variant_allowed')
+                        or reviews.get(issue['id']) == 'false'):
+                    continue
+                if issue.get('boundary_candidate'):
+                    pass  # Preserve manual review of inter-part manuscript gaps.
+                elif effective_severity(issue) != 'high':
+                    continue
+                elif (job.get('report_policy') == 'dual-gigaam'
+                      and issue.get('kind') in ('replacement', 'omission', 'extra', 'repeat')
+                      and issue.get('dual_confirmed') is not True):
+                    continue
             i=len(self._issue_rows)
             self._issue_rows.append(issue)
             labels={'repeat':'Повтор','omission':'Пропуск','replacement':'Замена',
