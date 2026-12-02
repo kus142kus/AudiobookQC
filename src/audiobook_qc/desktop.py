@@ -212,7 +212,7 @@ def app_window():
 class App:
     def __init__(self, window: tk.Tk):
         self.root = window
-        window.title('Audiobook QC — Проверка озвучки')
+        window.title('Audiobook QC 2.0 Beta — Проверка озвучки')
         window.configure(bg=BG)
         window.geometry('1240x820')
         window.minsize(820, 560)
