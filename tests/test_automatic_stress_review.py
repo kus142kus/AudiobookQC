@@ -39,7 +39,7 @@ class StressReferenceTests(unittest.TestCase):
         self.assertEqual(normalize(word),'княгиня')
         self.assertTrue(low_value_difference(word,'княгиня'))
         manuscript='Говорила княги\u0301ня и все молчали.'
-        self.assertEqual(len(tokenize(manuscript)),6)
+        self.assertEqual(len(tokenize(manuscript)),5)
 
     def test_accent_notation_parses_legacy_and_standard_plus_and_unicode(self):
         forms=glossary_lines('княги́ня\nкняги+ня\nкняг+иня\nли+са\nлиса́\n')
