@@ -116,6 +116,31 @@ class FinalEditorialContract(unittest.TestCase):
                               'Recognized spoken words silently truncated from '+scope)
                 self.assertIn('00:03:03',doc_text(path))
 
+    def test_very_long_words_are_readable_in_table_and_complete_in_word_appendix(self):
+        # The older layout clipped every correction at 155 chars; the first
+        # preservation fix made pathological 5000-char strings spill out of
+        # narrow table cells. Keep both readability and full source text.
+        expected = ' '.join(['правильный_фрагмент'] * 25)
+        spoken = ' '.join(['другой_фрагмент'] * 25)
+        self.assertGreater(len(expected), 220)
+        self.assertGreater(len(spoken), 220)
+        issue = self.item('large-edit','replacement',expected,spoken,211)
+        project = {'audio_name':'voice.mp3','text_name':'book.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            for scope in ('essential','full'):
+                path=Path(d)/(scope+'.docx')
+                generate_report(path,project,[issue],0,600,scope=scope)
+                doc=Document(path)
+                cells=[cell.text for table in doc.tables
+                       for row in table.rows for cell in row.cells]
+                paragraph_text='\n'.join(p.text for p in doc.paragraphs)
+                self.assertLess(max(map(len,cells)),230)
+                self.assertIn('Полный текст длинных фрагментов',paragraph_text)
+                self.assertIn('ПО РУКОПИСИ: '+expected,paragraph_text)
+                self.assertIn('РАСПОЗНАНО: '+spoken,paragraph_text)
+                self.assertIn('00:03:31',paragraph_text)
+
     def test_alignment_preserves_all_35_words_of_large_actionable_omission(self):
         # The old alignment kept only the first 30 tokens of a confirmed
         # 35-word omission. Word cannot repair a passage whose tail is missing.
