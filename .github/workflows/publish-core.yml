@@ -86,13 +86,14 @@ jobs:
           # GitHub's release-by-tag endpoint returns 404 for hidden drafts.
           # The REST helper resolves and verifies by the numerical release ID.
           python scripts/release_draft_api.py ensure --tag "$TAG" --sha "$SHA" \
+            --id-file "$RUNNER_TEMP/aqc-core-draft-id" \
             --notes "$(cat "$RUNNER_TEMP/core-notes.md")"
           for file in AQC-Model.zip AQC-Model.zip.sha256 \
                       AQC-Setup.exe AQC-Setup.exe.sha256 \
                       AudiobookQC-Mac.dmg AudiobookQC-Mac.dmg.sha256; do
             python scripts/release_draft_api.py upload --tag "$TAG" --sha "$SHA" \
-              --file "release/$file"
+              --id-file "$RUNNER_TEMP/aqc-core-draft-id" --file "release/$file"
           done
           python scripts/release_draft_api.py publish --tag "$TAG" --sha "$SHA" \
-            --local release
+            --id-file "$RUNNER_TEMP/aqc-core-draft-id" --local release
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.html_url'
