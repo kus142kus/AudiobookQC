@@ -49,6 +49,12 @@ class StressReferenceTests(unittest.TestCase):
     def test_conflicting_contexts_are_never_mistaken_for_one_universal_stress(self):
         self.assertNotIn('замок',auto_accented_targets('За́мок открыт. Замо́к закрыт.'))
 
+    def test_yo_e_conflict_and_unmarked_homograph_skip_universal_stress(self):
+        self.assertNotIn('звезды',auto_accented_targets(
+            'Я увидел звёзды. Звезды появились снова.'))
+        self.assertNotIn('замок',auto_accented_targets(
+            'За́мок разрушен. Другой замок сохранился.'))
+
     def test_only_real_sounding_manuscript_homographs_make_timed_review(self):
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/'audio.wav'
