@@ -149,7 +149,7 @@ class FinalEditorialContract(unittest.TestCase):
                             'неразборчивое место', 93,
                             severity='review',dual_checked=False,
                             dual_confirmed=False)
-        rejected = self.item('rejected','replacement','пример','ошибка',113)
+        rejected = self.item('rejected','replacement','пример','УНИКАЛЬНАЯ_ОШИБКА_ДЛЯ_ТЕСТА',113)
         project = {'audio_name':'a.mp3','text_name':'b.docx',
                    'report_policy':'dual-gigaam'}
         with tempfile.TemporaryDirectory() as d:
@@ -161,7 +161,7 @@ class FinalEditorialContract(unittest.TestCase):
                             reviews={'rejected':'false'},scope='full')
             self.assertNotIn('неразборчивое место',doc_text(concise))
             self.assertIn('неразборчивое место',doc_text(full))
-            self.assertNotIn('ошибка',doc_text(full).split('неразборчивое место')[-1])
+            self.assertNotIn('УНИКАЛЬНАЯ_ОШИБКА_ДЛЯ_ТЕСТА', doc_text(full))
 
     def test_unknown_scope_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as d:
