@@ -310,6 +310,24 @@ class BookMemoryAndWordTests(unittest.TestCase):
             self.assertTrue(report.is_file(),name)
             self.assertTrue(Document(report).paragraphs,name)
 
+    def test_father_can_manually_save_entire_missed_paragraph_to_main_word(self):
+        missing = ('Однажды путешественники встретились у старой пристани, '
+                   'чтобы обсудить дальнейший путь, исправить путевые заметки '
+                   'и убедиться, что ни одна важная подробность из дневника '
+                   'не потерялась при подготовке окончательной аудиозаписи. '
+                   'После долгого разговора каждый решил вернуться домой.')
+        self.assertGreater(len(missing),250)
+        item=worker.add_manual_finding(self.pid,120.4,'здесь фрагмент пропущен',missing)
+        self.assertTrue(item['human_confirmed'])
+        self.assertEqual(item['expected'],missing)
+        path=worker.job_dir(self.pid)/'reports'/'Часть_001.docx'
+        document=Document(path)
+        paragraphs='\n'.join(p.text for p in document.paragraphs)
+        self.assertIn('ПО РУКОПИСИ: '+missing,paragraphs)
+        self.assertIn('00:02:00',paragraphs)
+        with self.assertRaisesRegex(ValueError,'4000'):
+            worker.add_manual_finding(self.pid,150,'слышно','и'*4001)
+
     def test_book_only_opt_in_and_clear(self):
         self.assertEqual(effective_severity(worker.all_issues(self.pid)[0]),'high')
         worker.remember_book_variant(self.pid,'j1')
