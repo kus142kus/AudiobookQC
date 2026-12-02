@@ -207,8 +207,11 @@ class FullQualityWorkerTest(unittest.TestCase):
                 self.assertTrue(any(i['kind']=='sound_event' for i in data['issues']))
                 from docx import Document
                 report=Document(base/'reports'/'Часть_001.docx')
-                self.assertIn('ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ','\n'.join(p.text for p in report.paragraphs))
+                self.assertNotIn('ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ','\n'.join(p.text for p in report.paragraphs))
+                detailed=Document(base/'reports'/'Дополнительно'/'Часть_001.docx')
+                self.assertIn('ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ','\n'.join(p.text for p in detailed.paragraphs))
                 self.assertTrue((base/'reports'/'Полный_отчёт.docx').is_file())
+                self.assertTrue((base/'reports'/'Дополнительно'/'Полный_журнал.docx').is_file())
 
 class ExtendedSixHourSimulation(unittest.TestCase):
     def test_six_hour_quality_mode_still_exports_18_part_reports(self):
