@@ -192,7 +192,8 @@ def main() -> None:
                           ("--self-test", 180),
                           ("--test-whisper", 480),
                           ("--test-gigaam", 480),
-                          ("--test-events", 180)):
+                          ("--test-events", 180),
+                          ("--test-project", 240)):
         verify(executable, flag, timeout)
     print("AUDIOBOOK_QC_NATIVE_DESKTOP_OK", flush=True)
 
