@@ -40,7 +40,11 @@ jobs:
         include:
           - os: windows-2022
             target: Windows-x64
-          - os: macos-15
+          # macos-15 Apple Silicon jobs are repeatedly cancelled in queue
+          # before receiving a runner. Build with the current Apple Silicon
+          # macOS-26 image instead; mandatory Mach-O minimum-version audit
+          # forbids shipping binaries requiring macOS newer than 15.
+          - os: macos-26
             target: Mac-Apple-Silicon
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
