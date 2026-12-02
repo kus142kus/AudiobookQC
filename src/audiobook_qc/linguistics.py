@@ -87,21 +87,34 @@ def auto_accented_targets(manuscript: str) -> dict:
     A manuscript with e instead of ё cannot be reliably 'fixed' by a rule.
     """
     groups = {}
+    spellings = {}
+    unmarked_ambiguous = set()
     for match in TOKEN.finditer(manuscript):
         raw = match.group()
         norm = clean(raw)
         if len(norm) < 3 or not norm.isalpha() or raw.isupper():
             continue
+        written = raw.casefold().replace('\u0301','').replace('+','')
+        spellings.setdefault(norm,set()).add(written)
         stress = _stress_vowel_index(raw, auto_yo=True)
-        if stress is None or sum(c in VOWELS for c in norm) < 2:
+        if stress is None:
+            if norm in AMBIGUOUS_STRESS:
+                unmarked_ambiguous.add(norm)
+            continue
+        if sum(c in VOWELS for c in norm) < 2:
             continue
         group = groups.setdefault(norm, {})
         group[stress] = raw
-    # If multiple different stresses occur for identical spelling, there is
-    # contextual ambiguity. Never merge them into a misleading universal rule.
-    return {norm:{'display':next(iter(versions.values())),
-                  'accent':next(iter(versions))}
-            for norm,versions in groups.items() if len(versions)==1}
+    # Stop on confusable spellings like все/всё and on homographs where
+    # other occurrences are unmarked: a single reference stress cannot
+    # safely be applied to multiple contextual meanings.
+    return {
+        norm:{'display':next(iter(versions.values())),
+              'accent':next(iter(versions))}
+        for norm,versions in groups.items()
+        if len(versions)==1 and norm not in unmarked_ambiguous
+        and len(spellings.get(norm,())) == 1
+    }
 
 
 def auto_names(source: str) -> set[str]:
