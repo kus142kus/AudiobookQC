@@ -1,6 +1,7 @@
 """Chunked speech recognition, checkpointing, and partial/final report creation."""
 from __future__ import annotations
 from pathlib import Path
+import gc
 import json
 import hashlib
 import math
@@ -20,6 +21,16 @@ from .book_rules import apply_book_rules, pair_key
 
 CHUNK_SECONDS = 120
 OVERLAP_SECONDS = 4.0
+
+
+def _sequential_asr_enabled() -> bool:
+    """Keep Whisper/GigaAM model instances out of RAM simultaneously on M4.
+
+    Cross-platform tests opt in with AQC_SEQUENTIAL_ASR=1. Windows and Linux
+    retain their existing eager-loading behaviour by default.
+    """
+    return os.sys.platform == "darwin" or os.environ.get("AQC_SEQUENTIAL_ASR") == "1"
+
 MODEL_CACHE: dict[str, object] = {}
 
 
@@ -280,11 +291,12 @@ def model_worker(pid: str):
         job["message"] = "Загрузка встроенной локальной модели (интернет не используется)..."
         save_job(job)
         pending = any(p["status"] != "done" for p in job["parts"])
+        sequential_asr = _sequential_asr_enabled() and job.get('report_policy') == 'dual-gigaam'
         model = load_model(job["model"]) if pending else None
         # A genuinely independent decoder is mandatory for a dual-model job.
         # Never fall back silently to two passes of Whisper.
         verifier = None
-        if pending and job.get('report_policy') == 'dual-gigaam':
+        if pending and job.get('report_policy') == 'dual-gigaam' and not sequential_asr:
             from .dual_engine import load_secondary_model
             job['message'] = 'Загрузка второй локальной модели GigaAM…'
             save_job(job)
@@ -341,6 +353,12 @@ def model_worker(pid: str):
                 return
             part["status"] = "working"
             job["status"] = "running"
+            if model is None:
+                # Sequential Mac mode releases Whisper before GigaAM; reload it
+                # for the next chunked 20-minute part, not after every crop.
+                job['message'] = 'Подготовка локальной модели Whisper для следующей части…'
+                save_job(job)
+                model = load_model(job['model'])
             save_job(job)
             part_words = []
             part_acoustic = []
@@ -405,7 +423,19 @@ def model_worker(pid: str):
             # Verify important textual disagreements on a different audio crop.
             # This deliberately favours fewer false alarms over a large noisy list.
             if job.get('report_policy') == 'dual-gigaam':
-                from .dual_engine import verify_with_gigaam, budget_for_mode
+                from .dual_engine import verify_with_gigaam, budget_for_mode, load_secondary_model
+                if sequential_asr:
+                    # No other project can run concurrently in this process.
+                    # Drop ALL references held by the Whisper cache BEFORE
+                    # constructing GigaAM's PyTorch weight tensors. macOS
+                    # allocators can still retain arenas; this prevents the
+                    # obvious double-live-model peak, not a RAM guarantee.
+                    MODEL_CACHE.clear()
+                    model = None
+                    gc.collect()
+                    job['message'] = 'Подготовка второй модели GigaAM (экономия памяти Mac)…'
+                    save_job(job)
+                    verifier = load_secondary_model()
                 # The per-candidate cache makes long Maximum verification safe
                 # to pause/resume without paying the same GigaAM work again.
                 verify_mode = job.get('verification_mode', 'fast')
@@ -424,10 +454,17 @@ def model_worker(pid: str):
                 def on_result(item):
                     saved_verify['entries'][item['id']] = item
                     write_json(verify_path, saved_verify)
-                issues = verify_with_gigaam(verifier, audio, issues, job['duration'],
-                    cut_audio, should_stop=stop_flag.is_set,
-                    budget=budget_for_mode(verify_mode),
-                    cached=saved_verify['entries'], on_result=on_result)
+                try:
+                    issues = verify_with_gigaam(verifier, audio, issues, job['duration'],
+                        cut_audio, should_stop=stop_flag.is_set,
+                        budget=budget_for_mode(verify_mode),
+                        cached=saved_verify['entries'], on_result=on_result)
+                finally:
+                    if sequential_asr:
+                        # Each part has persisted transcript checkpoints;
+                        # release this heavy model before loading Whisper next.
+                        verifier = None
+                        gc.collect()
             else:
                 from .verification import recheck_issues
                 issues = recheck_issues(model, audio, issues, job['duration'], cut_audio,
