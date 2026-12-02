@@ -94,12 +94,22 @@ def cli_api(endpoint: str, *, fields: list[str] | None = None,
 
 
 def get_release(repo: str, tag: str, commit_sha: str, *,
-                create: bool = False, notes: str = '') -> dict:
+                create: bool = False, notes: str = '',
+                release_id: int | None = None) -> dict:
     if not REPO_RE.fullmatch(repo) or not TAG_RE.fullmatch(tag) or not SHA_RE.fullmatch(commit_sha):
         raise ValueError('Invalid repo, tag or commit SHA')
-    # GitHub's release-by-tag endpoint returns 404 for drafts. Even the
-    # list endpoint can lag after the preceding workflow step created a draft.
-    # Retry boundedly; otherwise the next upload fails "release does not exist".
+    # A freshly created GitHub draft can be missing from BOTH tag lookup and
+    # list-releases even while its numeric GET succeeds. Carry the numeric
+    # ID from ensure through ALL upload/publish jobs; validate immutable tag
+    # and source SHA after every lookup rather than trusting an integer alone.
+    if release_id is not None:
+        if type(release_id) is not int or release_id <= 0:
+            raise ValueError('Invalid numeric release ID')
+        release = cli_api(f'repos/{repo}/releases/{release_id}')
+        validate_release(release, tag, commit_sha)
+        return release
+    # Discovery is a fallback for existing PUBLIC releases; newly-created
+    # drafts must use their exact ID and never depend on list visibility.
     selected = []
     for attempt in range(7):
         releases = cli_api(f'repos/{repo}/releases?per_page=100')
@@ -191,10 +201,24 @@ def main():
     parser.add_argument('--local', type=Path)
     parser.add_argument('--known', type=Path)
     parser.add_argument('--notes', default='')
+    parser.add_argument('--release-id', type=int, default=None)
+    parser.add_argument('--id-file', type=Path, default=None)
     args = parser.parse_args()
     known = json.loads(args.known.read_text()) if args.known else None
+    release_id = args.release_id
+    if args.id_file and args.id_file.exists():
+        from_file = args.id_file.read_text(encoding='ascii').strip()
+        if not re.fullmatch(r'[1-9][0-9]{0,18}', from_file):
+            raise ValueError('Invalid cached release ID')
+        if release_id is not None and release_id != int(from_file):
+            raise ValueError('Conflicting numeric release IDs')
+        release_id = int(from_file)
     release = get_release(args.repo,args.tag,args.sha,
-                          create=args.action == 'ensure',notes=args.notes)
+                          create=args.action == 'ensure',notes=args.notes,
+                          release_id=release_id)
+    if args.id_file:
+        args.id_file.parent.mkdir(parents=True, exist_ok=True)
+        args.id_file.write_text(str(release['id'])+'\n',encoding='ascii')
     if args.action == 'upload':
         for path in args.file or []:
             upload_file(args.repo,release,path)
