@@ -526,6 +526,13 @@ def model_worker(pid: str):
         (job_dir(pid) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
         save_job(job)
     finally:
+        if _sequential_asr_enabled():
+            # A paused, completed or failed Mac job must not keep multi-GB
+            # model instances resident while the GUI stays open.
+            MODEL_CACHE.clear()
+            model = None
+            verifier = None
+            gc.collect()
         with STATE_LOCK:
             ACTIVE.discard(pid)
 
