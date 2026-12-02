@@ -103,9 +103,17 @@ class NewReportPolicyTests(unittest.TestCase):
                     "spoken":"мы подошли к мосту","expected":"мы приехали к мосту","reason":"Первый проход"},
                    {"id":"checked","kind":"replacement","severity":"high","rechecked":True,
                     "start":5,"end":6,"spoken":"его отправили домой","expected":"его отправили обратно","reason":"Два прохода"}]
+            # The narrator's correction sheet stays strictly verified.
+            # The optional FULL journal intentionally preserves the first-pass
+            # mismatch for manual listening, clearly marked as unverified.
             dest=Path(folder)/'result.docx'
-            generate_report(dest,source,items,0,1200)
+            generate_report(dest,source,items,0,1200,scope='essential')
             doc=Document(dest)
             content=' '.join(c.text for table in doc.tables for row in table.rows for c in row.cells)
             self.assertIn('его отправили домой',content)
             self.assertNotIn('мы подошли к мосту',content)
+            journal=Path(folder)/'full.docx'
+            generate_report(journal,source,items,0,1200,scope='full')
+            full=' '.join(c.text for table in Document(journal).tables for row in table.rows for c in row.cells)
+            self.assertIn('мы подошли к мосту',full)
+            self.assertIn('его отправили домой',full)
