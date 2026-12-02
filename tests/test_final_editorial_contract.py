@@ -97,6 +97,72 @@ class FinalEditorialContract(unittest.TestCase):
         self.assertTrue(omission_supported(issue,
                         'в одной старой комнате он снова заплакал'))
 
+    def test_optional_full_word_never_truncates_many_unconfirmed_slips(self):
+        # The old 'full' Word showed only 10 listening candidates even when
+        # more were independently checked but not confirmed. They disappeared
+        # from the document despite being needed to audit missed mistakes.
+        findings = [
+            self.item(f'unchecked-{n}','replacement',
+                      f'правильно{n}', f'ошибка{n}', n*15,
+                      severity='review', dual_checked=True,
+                      dual_confirmed=False, rechecked=True)
+            for n in range(1, 17)
+        ]
+        project = {'audio_name':'book.mp3','text_name':'book.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            concise = Path(d)/'essential.docx'
+            full = Path(d)/'full.docx'
+            generate_report(concise, project, findings, 0, 900, scope='essential')
+            generate_report(full, project, findings, 0, 900, scope='full')
+            normal_text, full_text = doc_text(concise), doc_text(full)
+            for n in range(1, 17):
+                self.assertIn(f'правильно{n}', full_text)
+                self.assertIn(f'ошибка{n}', full_text)
+                self.assertNotIn(f'ошибка{n}', normal_text)
+            self.assertNotIn('Ещё 6 кандидатов', full_text)
+            self.assertIn('не установленные ошибки', full_text)
+
+    def test_optional_full_word_keeps_all_stress_hints_only_as_hints(self):
+        findings = [
+            self.item(f'stress-{n}', 'stress', f'за́мок{n}', 'замок', n*9,
+                      severity='review',dual_checked=False,
+                      dual_confirmed=False,
+                      reason=f'Подозрение на ударение {n}')
+            for n in range(1, 42)
+        ]
+        project = {'audio_name':'book.mp3','text_name':'book.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            concise = Path(d)/'essential.docx'
+            full = Path(d)/'full.docx'
+            generate_report(concise, project, findings, 0, 600, scope='essential')
+            generate_report(full, project, findings, 0, 600, scope='full')
+            normal_text, full_text = doc_text(concise), doc_text(full)
+            self.assertNotIn('Подозрение на ударение 41', normal_text)
+            self.assertIn('Подозрение на ударение 41', full_text)
+            self.assertIn('не являются установленным браком', full_text)
+            self.assertNotIn('Остальные 6 предположений', full_text)
+
+    def test_optional_full_word_includes_uncertain_alignment_and_respects_rejection(self):
+        unknown = self.item('lost', 'uncertain', 'Нужна ручная сверка рукописи',
+                            'неразборчивое место', 93,
+                            severity='review',dual_checked=False,
+                            dual_confirmed=False)
+        rejected = self.item('rejected','replacement','пример','ошибка',113)
+        project = {'audio_name':'a.mp3','text_name':'b.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            concise = Path(d)/'concise.docx'
+            full = Path(d)/'full.docx'
+            generate_report(concise, project, [unknown,rejected],0,200,
+                            reviews={'rejected':'false'},scope='essential')
+            generate_report(full, project, [unknown,rejected],0,200,
+                            reviews={'rejected':'false'},scope='full')
+            self.assertNotIn('неразборчивое место',doc_text(concise))
+            self.assertIn('неразборчивое место',doc_text(full))
+            self.assertNotIn('ошибка',doc_text(full).split('неразборчивое место')[-1])
+
     def test_unknown_scope_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
