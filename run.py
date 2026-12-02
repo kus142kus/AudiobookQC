@@ -7,6 +7,14 @@ from pathlib import Path
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).parent / "src"))
+else:
+    # PyInstaller's macOS/Windows bootloader is also sys.executable for
+    # spawned multiprocessing.resource_tracker helpers.  Without its custom
+    # freeze_support() dispatch, the helper enters argparse with -B -S -I -c,
+    # dies, and is repeatedly restarted while speech models are in use.
+    # Must run BEFORE importing Whisper, PyTorch, Transformers or the GUI.
+    import multiprocessing
+    multiprocessing.freeze_support()
 
 from audiobook_qc.offline import DEFAULT_MODEL, resolve_model, offline_environment
 

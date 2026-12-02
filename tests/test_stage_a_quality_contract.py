@@ -250,6 +250,66 @@ class BookMemoryAndWordTests(unittest.TestCase):
         self.assertTrue((worker.job_dir(self.pid)/'reports'/'Часть_001.docx').exists())
         self.assertTrue((worker.job_dir(self.pid)/'reports'/'Полный_отчёт.docx').exists())
 
+    def test_two_full_twenty_minute_parts_and_final_word_report(self):
+        """Reproduce the original Mac failure window after part #1.
+
+        Simulated ASR checkpoints avoid speech models, but the REAL worker
+        creates both Word reports, increments the cursor, and completes the
+        same 20+20-minute job without TypeError on unverified candidates.
+        """
+        job = worker.load_job(self.pid)
+        job.update({'status':'error','duration':2400,'processed_seconds':1200,
+                    'cursor':0,'quality_mode':'extended-v1','model':'medium',
+                    'audio_stored':'audio.mp3','text_stored':'text.docx'})
+        job['parts'] = [
+            {'index':1,'start':0,'end':1200,'status':'working'},
+            {'index':2,'start':1200,'end':2400,'status':'pending'},
+        ]
+        worker.save_job(job)
+        for part in (1, 2):
+            for idx in range(10):
+                start=(part-1)*1200 + idx*120
+                worker.write_json(worker.job_dir(self.pid)/'chunks'/
+                    f'p{part:03d}_c{idx:03d}.json', {
+                    'start':start,'end':start+120,'words':[{
+                        'word':'Сегодня','start':start+5.,'end':start+5.5,
+                    }],'acoustic':[],
+                })
+        unchecked={'id':'first_unverified','kind':'replacement',
+                   'severity':'high','start':100.,'end':100.5,
+                   'spoken':'вышел','expected':'вошёл'}
+        verified={'id':'second_confirmed','kind':'replacement',
+                  'severity':'high','dual_confirmed':True,
+                  'dual_checked':True,'start':1300.,'end':1300.5,
+                  'spoken':'закрыл','expected':'открыл'}
+        observed=[]
+        def fake_compare(doc, words, cursor, prev_tail, **kwargs):
+            observed.append((cursor,len(prev_tail),kwargs['part_start']))
+            if len(observed)==1:
+                return [dict(unchecked)],20,{'matched':.95}
+            return [dict(verified)],40,{'matched':.95}
+        from audiobook_qc import dual_engine, events, linguistics
+        with (patch.object(worker,'load_model',return_value=object()),
+              patch.object(worker,'source_text',return_value=MANUSCRIPT),
+              patch.object(worker,'compare',side_effect=fake_compare),
+              patch.object(dual_engine,'load_secondary_model',return_value=object()),
+              patch.object(dual_engine,'verify_with_gigaam',side_effect=
+                  lambda model,audio,issues,duration,cut_audio,**kwargs:issues),
+              patch.object(events,'AudioEventDetector',return_value=object()),
+              patch.object(linguistics,'annotate_term_issues',return_value=None)):
+            worker.model_worker(self.pid)
+        updated=worker.load_job(self.pid)
+        self.assertEqual(updated['status'],'completed',updated.get('message'))
+        self.assertEqual(updated['cursor'],40)
+        self.assertEqual(updated['processed_seconds'],2400)
+        self.assertEqual([p['status'] for p in updated['parts']],['done','done'])
+        self.assertEqual([p['high_count'] for p in updated['parts']],[0,1])
+        self.assertEqual(observed,[(0,0,0),(20,10,1200)])
+        for name in ('Часть_001.docx','Часть_002.docx','Полный_отчёт.docx'):
+            report=worker.job_dir(self.pid)/'reports'/name
+            self.assertTrue(report.is_file(),name)
+            self.assertTrue(Document(report).paragraphs,name)
+
     def test_book_only_opt_in_and_clear(self):
         self.assertEqual(effective_severity(worker.all_issues(self.pid)[0]),'high')
         worker.remember_book_variant(self.pid,'j1')

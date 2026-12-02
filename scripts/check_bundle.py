@@ -17,6 +17,24 @@ from pathlib import Path
 
 MODEL_FLAGS = ("--test-whisper", "--test-gigaam", "--test-events")
 
+# Frozen PyInstaller must re-route its resource-tracker subprocesses rather
+# than accidentally sending -B -S -I -c through the main argparse parser.
+# A model's own inference can return 0 even after that child died. Treat these
+# markers as fatal for packaged-app verification, not harmless warnings.
+_FROZEN_CHILD_FAILURE_MARKERS = (
+    "resource_tracker: process died unexpectedly",
+    "unrecognized arguments: -B -S -I -c",
+)
+
+
+def assert_no_frozen_child_failures(output: str) -> None:
+    for marker in _FROZEN_CHILD_FAILURE_MARKERS:
+        if marker in output:
+            raise RuntimeError(
+                "Frozen multiprocessing subprocess failed although the main "
+                "inference returned success: " + marker
+            )
+
 
 def _terminate_process_tree(proc: subprocess.Popen) -> None:
     """Stop a timed-out frozen GUI and any subprocesses in its own session."""
@@ -111,6 +129,7 @@ def _one_attempt(executable: Path, flag: str, timeout: int, folder: Path, number
     print("AQC_APP_STAGES:\n" + (progress[-12000:] or "No stage recorded (possibly bootloader, runtime hook, or GUI initialization)"), flush=True)
     if output_text:
         print("AQC_APP_OUTPUT:\n" + output_text[-6000:], flush=True)
+    assert_no_frozen_child_failures(output_text)
     return returncode, timed_out, progress
 
 
@@ -137,6 +156,10 @@ def _verify_windows_unchanged(executable: Path, flag: str, timeout: int) -> None
             print(result.stdout.decode("utf-8", "replace")[-3000:], flush=True)
         if result.stderr:
             print(result.stderr.decode("utf-8", "replace")[-3000:], flush=True)
+        assert_no_frozen_child_failures(
+            (result.stdout or b"").decode("utf-8", "replace")
+            + (result.stderr or b"").decode("utf-8", "replace")
+        )
         if result.returncode:
             raise RuntimeError(f"{flag} failed with exit code {result.returncode}")
 
