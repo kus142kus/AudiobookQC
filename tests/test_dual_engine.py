@@ -90,6 +90,22 @@ class DualModelTests(unittest.TestCase):
         x=classify_independent(issue,'в одной старой комнате это важная пропущенная фраза он снова заплакал')
         self.assertEqual(x['severity'],'review')
 
+    def test_partial_middle_words_prevent_false_full_omission(self):
+        issue=candidate(kind='omission',spoken='—',
+                        expected='это важная пропущенная фраза')
+        issue['before_anchor']='в одной старой комнате'
+        issue['after_anchor']='он снова заплакал'
+        for transcription in (
+            'в одной старой комнате очень важная пропущенная фраза он снова заплакал',
+            'в одной старой комнате важная пропущенная он снова заплакал',
+            'в одной старой комнате это важная часть он снова заплакал',
+        ):
+            with self.subTest(transcription=transcription):
+                self.assertFalse(omission_supported(issue,transcription))
+                self.assertFalse(classify_independent(issue,transcription).get('dual_confirmed'))
+        self.assertTrue(omission_supported(issue,
+            'в одной старой комнате он снова заплакал'))
+
     def test_omission_requires_both_context_anchors(self):
         issue=candidate(kind='omission',spoken='—',expected='пропущенная важная фраза')
         issue['before_anchor']='в одной старой комнате'
