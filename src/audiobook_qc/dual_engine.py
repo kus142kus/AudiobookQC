@@ -480,6 +480,7 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
             # Do not erase evidence or fake independent agreement.
             issue.update({'severity': 'review', 'confidence': 'low',
                           'rechecked': False, 'dual_checked': False,
+                          'dual_confirmed': False, 'verification_skip': 'error',
                           'reason': f'Независимая проверка не выполнена ({type(exc).__name__}). '
                                     'Предупреждение сохранено в полном журнале.'})
         if on_result is not None and result[i].get('dual_checked'):
