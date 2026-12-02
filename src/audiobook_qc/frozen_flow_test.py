@@ -79,8 +79,8 @@ def smoke_two_files() -> None:
             raise RuntimeError("Bundled FFmpeg cannot create test MP3: " +
                                result.stderr.decode("utf-8", "replace")[-1200:])
         selected = discover_input_pair(inputs)
-        assert Path(selected["audio"]) == audio
-        assert Path(selected["text"]) == manuscript
+        assert Path(selected["audio"]).samefile(audio)
+        assert Path(selected["text"]).samefile(manuscript)
 
         # The correction 'городе' -> 'доме' is deliberately introduced into
         # STUBBED transcripts. Nothing here assumes the tone spoke Russian.
