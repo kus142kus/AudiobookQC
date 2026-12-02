@@ -403,6 +403,7 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     if not words:
         issue = {
             "kind": "uncertain", "severity": "review", "confidence": "low",
+            "alignment_failure": True, "alignment_failure_reason": "no_speech_recognized",
             "start": 0.0, "end": 0.0,
             "spoken": "Речь не распознана", "expected": "Необходимо проверить, есть ли речь в этой части",
             "reason": "Распознавание не вернуло слов. Это не подтверждает отсутствие ошибок: возможно, запись без речи, плохое качество или сбой модели.",
@@ -425,6 +426,7 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     if not blocks or quality < 0.40:
         uncertain = {
             "kind": "uncertain", "severity": "review", "confidence": "low",
+            "alignment_failure": True, "alignment_failure_reason": "unreliable_text_audio_match",
             "start": words[0]["start"], "end": words[-1]["end"],
             "spoken": " ".join(spoken[:15]), "expected": "Не удалось надёжно сопоставить с рукописью",
             "reason": "Недостаточное совпадение распознавания и текста. Проверьте соответствие файлов или качество речи.",
@@ -483,13 +485,13 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
         issues.append({
             "kind":kind,"severity":sev,"confidence":"medium" if sev == "high" else "low",
             "start":round(float(t_start),2), "end":round(float(t_end),2),
-            # Keep ALL words of an actionable (<=45-token) reading mistake.
-            # Previously 30-token clipping silently lost the last words of
-            # longer omissions even though the full manuscript excerpt was
-            # available. For huge >45-token alignment failures keep a bounded
-            # preview: those are uncertain spans, not proven corrections.
-            "spoken":" ".join(new if max(len(old),len(new)) <= 45 else new[:30]) or "—",
-            "expected":" ".join(old if max(len(old),len(new)) <= 45 else old[:30]) or "—",
+            # Preserve the FULL disputed span even when the alignment is
+            # uncertain (>45 tokens). In the father's complete Word journal
+            # long texts live outside the narrow table, and neither the raw
+            # evidence nor its manuscript correction may be silently clipped.
+            # An uncertain alignment remains only a LISTENING CANDIDATE.
+            "spoken":" ".join(new) or "—",
+            "expected":" ".join(old) or "—",
             # Context anchors enable an *independent* ASR model to check an
             # omitted passage instead of relying only on Whisper silence.
             "before_anchor":" ".join(book_tokens[max(0,start+i1-4):start+i1]),
