@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import re
+import uuid
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
@@ -571,6 +572,14 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         'alignment_failures': sum(bool(i.get('alignment_failure')) for i in issues),
     }, advisory=advisory, needs_listening=needs_listening,
         all_review_details=(scope == 'full'))
-    tmp = path.with_suffix('.pending.docx')
-    doc.save(str(tmp))
-    tmp.replace(path)
+    # Review clicks can regenerate an already-finished part while the next
+    # part is being processed. A shared ".pending.docx" name caused competing
+    # writers to overwrite/remove one another's temporary file on Mac/Win.
+    # Each export gets its own temp name; only the COMPLETE DOCX is atomically
+    # installed at the user-visible report path.
+    tmp = path.with_name(path.stem + '.' + uuid.uuid4().hex + '.pending.docx')
+    try:
+        doc.save(str(tmp))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
