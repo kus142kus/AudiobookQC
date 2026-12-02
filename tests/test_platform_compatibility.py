@@ -34,7 +34,15 @@ class RunnerChecks(unittest.TestCase):
         s=(ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
         self.assertIn('macos_bundle_audit.py', s)
         self.assertIn('scripts/macos_dmg.py --verify', s)
-        self.assertIn('--smoke-gui', s)
+        # The real GUI smoke is now launched by a bounded runner, not by a
+        # literal '--smoke-gui' argument in the workflow YAML. Require BOTH
+        # the workflow gate and the underlying real app invocation so the
+        # release cannot pass merely because a misleading string is present.
+        self.assertIn('python -m scripts.source_gui_probe', s)
+        probe = (ROOT / 'scripts/source_gui_probe.py').read_text(encoding='utf-8')
+        self.assertIn('"--smoke-gui"', probe)
+        self.assertIn('AQC_GUI_SMOKE_OK', probe)
+        self.assertIn('_terminate_process_tree(proc)', probe)
         self.assertIn('check_release_assets.py', s)
     def test_both_platforms_ship_same_word_generator(self):
         s=(ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
