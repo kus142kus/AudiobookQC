@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 import hashlib
 import re
 
-TOKEN_RE = re.compile(r"[^\W_]+(?:[-’'][^\W_]+)*", re.UNICODE)
+TOKEN_RE = re.compile(r"[^\W_]+(?:\u0301[^\W_]*)*(?:[-’'][^\W_]+(?:\u0301[^\W_]*)*)*", re.UNICODE)
 IMPORTANT_SHORT = {"не", "ни", "нет", "без", "но", "или", "и", "а", "до", "после"}
 # Deliberately small and exact, so we do not match innocent word fragments.
 OBSCENITIES = {"блядь", "блять", "нахуй", "пиздец", "ебать", "ёбать", "хуй", "сука"}
@@ -17,7 +17,7 @@ OBSCENITIES = {"блядь", "блять", "нахуй", "пиздец", "еба
 
 
 def normalize(s: str) -> str:
-    return s.casefold().replace("ё", "е").replace("’", "'")
+    return s.casefold().replace("ё", "е").replace("\u0301", "").replace("’", "'")
 
 
 def tokenize(text: str) -> list[str]:
@@ -153,6 +153,18 @@ def _edit_distance(a: str, b: str) -> int:
 # proof of a correct recording. Original candidates remain in project JSON.
 _RUSSIAN_FINAL_DEVOICE = {frozenset(pair) for pair in (("з", "с"), ("б", "п"),
     ("д", "т"), ("г", "к"), ("ж", "ш"), ("в", "ф"))}
+# Audibly identical Russian homophones despite different SPELLING and meaning.
+# They are not a rerecording task: no ASR can infer different spoken consonants
+# or vowels that the two written words do not actually have.
+# Keep the raw candidate in project JSON for editorial context.
+# Deliberately fixed exact pairs; never use approximate edit-distance rules.
+_RUSSIAN_HOMOPHONES = {
+    frozenset(pair) for pair in (
+        ("компания", "кампания"),
+        ("примерять", "примирять"),
+        ("посветить", "посвятить"),
+    )
+}
 _ORDINAL_STEMS = {
     1: "перв", 2: "втор", 3: "трет", 4: "четверт", 5: "пят", 6: "шест",
     7: "седьм", 8: "восьм", 9: "девят", 10: "десят", 11: "одиннадцат",
@@ -198,6 +210,8 @@ def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
         return "Различие регистра, ё/е или пунктуации"
     if {a, b} & {"не", "ни", "нет", "без"}:
         return None
+    if frozenset((a, b)) in _RUSSIAN_HOMOPHONES:
+        return "Русские омофоны: орфографическую разницу невозможно услышать"
     # 'св.' is routinely read 'святой', 'святая', 'святого' etc.
     if any((ab == "св" and long.startswith("свят") and len(long) >= 5)
            for ab, long in ((a,b),(b,a))):

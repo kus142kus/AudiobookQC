@@ -26,12 +26,28 @@ def score_findings(truth: list[dict], findings: list[dict], tolerance: float = 3
                 b0,b1=float(p['start']),float(p.get('end',p['start']))
                 gap=max(0,a0-b1,b0-a1)
                 if gap<=tolerance:pairs.append((gap,abs(a0-b0),i,j))
-        used_a,used_p=set(),set()
+        # Greedy nearest-neighbour matching can undercount true positives:
+        # e.g. two errors at 10s and 15s, predictions at 11s and 8s with
+        # tolerance 4s. Matching 10→11 first strands 15, whereas 10→8
+        # and 15→11 correctly match BOTH.  Use maximum bipartite matching.
+        candidates=[[] for _ in actual]
         for gap,diff,i,j in sorted(pairs):
-            if i not in used_a and j not in used_p:
-                used_a.add(i);used_p.add(j)
-        groups[kind]={'tp':len(used_a),'fp':len(predicted)-len(used_p),
-                      'fn':len(actual)-len(used_a)}
+            candidates[i].append(j)
+        assigned={}  # prediction index -> ground-truth index
+        def augment(i,seen):
+            for j in candidates[i]:
+                if j in seen:
+                    continue
+                seen.add(j)
+                if j not in assigned or augment(assigned[j],seen):
+                    assigned[j]=i
+                    return True
+            return False
+        for i in sorted(range(len(actual)),key=lambda i:(len(candidates[i]),i)):
+            augment(i,set())
+        matched=len(assigned)
+        groups[kind]={'tp':matched,'fp':len(predicted)-matched,
+                      'fn':len(actual)-matched}
     totals={k:sum(v[k] for v in groups.values()) for k in ('tp','fp','fn')}
     def rates(q):
         precision=q['tp']/(q['tp']+q['fp']) if q['tp']+q['fp'] else None

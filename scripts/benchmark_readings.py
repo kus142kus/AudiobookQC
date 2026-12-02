@@ -139,15 +139,32 @@ def load_csv(path: str | Path, *, truth: bool = False,
 
 
 def match_all(truth: list[Finding], findings: list[Finding], *, tolerance: float = 5.,
-              strict_kind: bool = False) -> list[tuple[int, int]]:
+              strict_kind: bool = False, strict_text: bool = False) -> list[tuple[int, int]]:
     """Maximum cardinality one-to-one bipartite matches, nearest candidates first."""
     if tolerance < 0:
         raise ValueError('Tolerance must be nonnegative')
+    # A time-only match only measures localization; it can call the WRONG
+    # replacement at the right second a true positive.  For manuscript
+    # correctness, explicitly opt in to content matching against a fully
+    # human-annotated expected/heard CSV.
+    if strict_text:
+        incomplete=[('truth',i) for i,x in enumerate(truth)
+                    if not x.expected.strip() or not x.heard.strip()]
+        incomplete += [('finding',i) for i,x in enumerate(findings)
+                       if not x.expected.strip() or not x.heard.strip()]
+        if incomplete:
+            raise ValueError(f'Strict text requires expected AND heard for all rows; missing {incomplete[:5]}')
+    def comparable_text(value: str) -> str:
+        return ' '.join(value.casefold().replace('ё','е').split())
+
     edges = []
     for t in truth:
         candidates = [(i, abs(t.time - f.time)) for i, f in enumerate(findings)
                       if abs(t.time-f.time) <= tolerance
-                      and (not strict_kind or t.kind == f.kind)]
+                      and (not strict_kind or t.kind == f.kind)
+                      and (not strict_text or
+                           (comparable_text(t.expected) == comparable_text(f.expected)
+                            and comparable_text(t.heard) == comparable_text(f.heard)))]
         candidates.sort(key=lambda p: (p[1], p[0]))
         edges.append([i for i, _ in candidates])
     pred_to_truth: dict[int, int] = {}
@@ -169,11 +186,13 @@ def match_all(truth: list[Finding], findings: list[Finding], *, tolerance: float
 
 
 def evaluate(truth: list[Finding], findings: list[Finding], *, tolerance: float = 5.,
-             strict_kind: bool = False, duration_hours: float | None = None,
+             strict_kind: bool = False, strict_text: bool = False,
+             duration_hours: float | None = None,
              ignored_truth: int = 0, ignored_findings: int = 0) -> dict:
     if duration_hours is not None and duration_hours <= 0:
         raise ValueError('duration_hours must be positive')
-    matches = match_all(truth, findings, tolerance=tolerance, strict_kind=strict_kind)
+    matches = match_all(truth, findings, tolerance=tolerance,
+                        strict_kind=strict_kind, strict_text=strict_text)
     truth_hit = {i for i, _ in matches}
     found_hit = {j for _, j in matches}
     tp, fp, fn = len(matches), len(findings)-len(matches), len(truth)-len(matches)
@@ -191,6 +210,10 @@ def evaluate(truth: list[Finding], findings: list[Finding], *, tolerance: float 
         return result
     return {
         'policy': {'tolerance_seconds': tolerance, 'strict_kind': strict_kind,
+                   'strict_text': strict_text,
+                   'metric_scope': ('timestamp, error type, and exact expected/heard text'
+                                    if strict_text and strict_kind else
+                                    'timestamp/type localization, NOT proof of correct words'),
                    'only_substantial_errors': ignored_truth >= 0 and ignored_findings >= 0},
         'totals': {'truth': len(truth), 'findings': len(findings), 'true_positive': tp,
                    'false_positive': fp, 'false_negative': fn,
@@ -302,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--docx', type=Path)
     parser.add_argument('--tolerance', type=float, default=5.)
     parser.add_argument('--strict-kind', action='store_true')
+    parser.add_argument('--strict-text', action='store_true',
+                        help='Require human-labeled exact expected/heard words; otherwise P/R measures localization only')
     parser.add_argument('--duration-hours', type=float)
     parser.add_argument('--include-minor', action='store_true')
     parser.add_argument('--min-precision', type=float)
@@ -324,12 +349,15 @@ def main(argv: list[str] | None = None) -> int:
     truth, ignored_truth = load_csv(args.truth, truth=True, include_minor=args.include_minor)
     pred, ignored_pred = load_csv(args.findings, include_minor=args.include_minor)
     stats = evaluate(truth, pred, tolerance=args.tolerance,
-                     strict_kind=args.strict_kind, duration_hours=args.duration_hours,
+                     strict_kind=args.strict_kind, strict_text=args.strict_text,
+                     duration_hours=args.duration_hours,
                      ignored_truth=ignored_truth, ignored_findings=ignored_pred)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(stats, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     if args.docx:
         report_docx(stats, args.docx)
+    if not (args.strict_text and args.strict_kind):
+        print('AQC_BENCHMARK_SCOPE: NOT verified word-level accuracy; use --strict-text --strict-kind with labeled audio',flush=True)
     print(f"TP={stats['totals']['true_positive']} FP={stats['totals']['false_positive']} "
           f"FN={stats['totals']['false_negative']} "
           f"P={stats['precision']:.1%} R={stats['recall']:.1%} F1={stats['f1']:.1%}", flush=True)

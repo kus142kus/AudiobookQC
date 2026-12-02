@@ -14,6 +14,7 @@ import wave
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 
+from audiobook_qc.analysis import tokenize, normalize, low_value_difference
 from audiobook_qc.linguistics import (
     glossary_lines, auto_accented_targets, acoustic_stress_candidates,
 )
@@ -32,6 +33,14 @@ def wav(path, amplitude=0.11, seconds=2):
 
 
 class StressReferenceTests(unittest.TestCase):
+    def test_book_explicit_accent_does_not_split_word_or_create_false_slip(self):
+        word='княги\u0301ня'
+        self.assertEqual(tokenize(word),[word])
+        self.assertEqual(normalize(word),'княгиня')
+        self.assertTrue(low_value_difference(word,'княгиня'))
+        manuscript='Говорила княги\u0301ня и все молчали.'
+        self.assertEqual(len(tokenize(manuscript)),5)
+
     def test_accent_notation_parses_legacy_and_standard_plus_and_unicode(self):
         forms=glossary_lines('княги́ня\nкняги+ня\nкняг+иня\nли+са\nлиса́\n')
         self.assertEqual(forms['княгиня']['accent'],1)

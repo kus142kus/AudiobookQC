@@ -61,6 +61,35 @@ class AccuracyBenchmarkTests(unittest.TestCase):
         self.assertEqual(result['totals']['false_positive'], 1)
         self.assertEqual(result['totals']['false_negative'], 1)
 
+    def test_same_timestamp_wrong_word_is_not_word_level_true_positive(self):
+        truth=[mod.Finding(60,'replacement','остался','ушёл')]
+        wrong=[mod.Finding(60,'replacement','остался','пропал')]
+        # Legacy metrics are explicitly localization-only; strict evaluation
+        # must not award accuracy to a wrong replacement at the right second.
+        approximate=mod.evaluate(truth,wrong)
+        self.assertEqual(approximate['totals']['true_positive'],1)
+        self.assertIn('localization',approximate['policy']['metric_scope'])
+        exact=mod.evaluate(truth,wrong,strict_text=True,strict_kind=True)
+        self.assertEqual(exact['totals']['true_positive'],0)
+        self.assertEqual(exact['totals']['false_positive'],1)
+        self.assertEqual(exact['totals']['false_negative'],1)
+
+    def test_strict_text_rejects_missing_human_labels(self):
+        truth=[mod.Finding(30,'replacement','как','когда')]
+        missing=[mod.Finding(30,'replacement')]
+        with self.assertRaisesRegex(ValueError,'expected AND heard'):
+            mod.evaluate(truth,missing,strict_text=True,strict_kind=True)
+
+    def test_strict_word_benchmark_on_manually_annotated_pair(self):
+        truth=[mod.Finding(30,'replacement','как','когда'),
+               mod.Finding(91,'omission','не мог прийти','—')]
+        found=[mod.Finding(31,'replacement','как','когда'),
+               mod.Finding(92,'omission','не мог прийти','—')]
+        stats=mod.evaluate(truth,found,strict_kind=True,strict_text=True)
+        self.assertEqual(stats['precision'],1.0)
+        self.assertEqual(stats['recall'],1.0)
+        self.assertTrue(stats['policy']['strict_text'])
+
     def test_strict_kind_prevents_bogus_category_success(self):
         truth = [self.F(10, 'negation')]
         predictions = [self.F(10, 'replacement')]
