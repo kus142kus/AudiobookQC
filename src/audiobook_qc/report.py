@@ -457,7 +457,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
             (item.get('kind') == 'replacement' and
              close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
              item.get('dual_checked')) or
-            (item.get('verification_skip') == 'budget' and
+            (item.get('verification_skip') in ('budget', 'error') and
              item.get('kind') in READING_KINDS and
              not (item.get('kind') == 'replacement' and
                   low_value_difference(item.get('spoken',''), item.get('expected',''))))):
