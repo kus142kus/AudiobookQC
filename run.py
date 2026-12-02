@@ -147,22 +147,31 @@ def _verify_word_export() -> None:
     from docx import Document
     from audiobook_qc.report import generate_report
 
-    _stage("Checking bundled Word templates by exporting a real DOCX")
+    _stage("Checking bundled Word templates by exporting BOTH actual report types")
     with TemporaryDirectory(prefix="aqc-word-smoke-") as directory:
-        output = Path(directory) / "report.docx"
-        generate_report(
-            output,
-            {"audio_name": "smoke.wav", "text_name": "smoke.docx",
-             "report_policy": "dual-gigaam"},
-            [], 0.0, 10.0,
-        )
-        assert output.is_file() and output.stat().st_size > 1000, "Word report missing or empty"
-        document = Document(str(output))
-        assert document.paragraphs, "Word report was not readable"
-        assert document.sections[0].header.paragraphs, "Word header template failed"
-        assert document.sections[0].footer.paragraphs, "Word footer template failed"
-        assert any("Проверка озвучки" in p.text for p in document.paragraphs), \
-            "Generated Word report has no expected heading"
+        # The narrator's main report and full evidence journal must BOTH
+        # survive a frozen PyInstaller install with missing DOCX XML templates.
+        for scope, expected_heading in (
+            ("essential", "ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ"),
+            ("full", "Подробный журнал проверки озвучки"),
+        ):
+            output = Path(directory) / (scope + ".docx")
+            generate_report(
+                output,
+                {"audio_name": "smoke.wav", "text_name": "smoke.docx",
+                 "report_policy": "dual-gigaam"},
+                [], 0.0, 10.0, scope=scope,
+            )
+            assert output.is_file() and output.stat().st_size > 1000, \
+                f"Word report missing or empty: {scope}"
+            document = Document(str(output))
+            assert document.paragraphs, f"Word report not readable: {scope}"
+            assert document.sections[0].header.paragraphs, \
+                f"Word header template failed: {scope}"
+            assert document.sections[0].footer.paragraphs, \
+                f"Word footer template failed: {scope}"
+            assert any(expected_heading in p.text for p in document.paragraphs), \
+                f"Generated Word report has no expected heading: {scope}"
     _stage("AUDIOBOOK_QC_WORD_REPORT_EXPORT_OK")
 
 
