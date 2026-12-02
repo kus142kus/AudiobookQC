@@ -55,7 +55,10 @@ class ReliabilityTests(unittest.TestCase):
             doc = Document(f)
             content = " ".join(p.text for p in doc.paragraphs)
             self.assertNotIn("В ПЕРВУЮ ОЧЕРЕДЬ", content)
-            self.assertIn("ПОВТОРЫ И ДУБЛИ", content)
+            # A zero-findings Word must state the actual result without
+            # certifying that no narrator mistakes exist.
+            self.assertIn("серьёзных кандидатов нет", content)
+            self.assertIn("НЕ гарантирует отсутствия ошибок", content)
 
     def test_corrupt_cache_recomputed_and_report_generated(self):
         with tempfile.TemporaryDirectory() as d:
