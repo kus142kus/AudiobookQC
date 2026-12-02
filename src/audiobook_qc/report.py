@@ -131,11 +131,10 @@ def _cell(cell, text, *, size=9.7, bold=False, color='text', bg=None,
     p = cell.paragraphs[0]
     p.paragraph_format.space_after = Pt(0)
     p.paragraph_format.line_spacing = 1.14
-    # A missing entire sentence cannot be corrected from an ellipsis.
-    # Preserve the FULL expected/heard phrase in both father's Word files,
-    # while allowing compact metadata/table headings to stay abbreviated.
-    visible = (re.sub(r'\s+', ' ', str(text or '—')).strip()
-               if preserve_full_text else _brief(text))
+    # Keep narrow Word tables readable, but ALWAYS supply the complete
+    # manuscript and ASR strings in a separate section when they exceed
+    # this table-cell preview. Never erase a long narrator correction.
+    visible = _brief(text, 220) if preserve_full_text else _brief(text)
     _font(p.add_run(visible), size, bold=bold, color=color)
     return p
 
@@ -317,13 +316,20 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
            size=8.3, color='amber_text', after=3)
 
     section_no = 1
+    long_readings = []
+    def add_reading(table, item, no):
+        _append_reading(table, item, no)
+        if any(len(re.sub(r'\s+', ' ', str(item.get(k) or '—')).strip()) > 220
+               for k in ('expected', 'spoken')):
+            long_readings.append(item)
+
     _section(d, 'Ошибки чтения, пропуски и повторы', section_no)
     if primary:
         table = _new_table(d,
             ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
             (2.2, 4.4, 4.4, 6.3))
         for i, item in enumerate(primary, 1):
-            _append_reading(table, item, i)
+            add_reading(table, item, i)
     else:
         _p(d, 'По выбранным критериям серьёзных кандидатов нет. Это НЕ гарантирует отсутствия ошибок.',
            size=9.4, color='muted', before=3, after=4)
@@ -348,7 +354,7 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         high_value = ranked if all_review_details else ranked[:10]
         shown = sorted(boundary_rows + high_value, key=lambda x: float(x.get('start', 0)))
         for i, item in enumerate(shown, 1):
-            _append_reading(table, item, i)
+            add_reading(table, item, i)
         if not all_review_details and len(other_rows)>10:
             _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные» и в дополнительном Word-журнале.',
                size=8.2, color='muted', before=3)
@@ -362,7 +368,7 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
             ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
             (2.2, 4.4, 4.4, 6.3))
         for i, item in enumerate(editorial, 1):
-            _append_reading(table, item, i)
+            add_reading(table, item, i)
 
     if advisory:
         if len(advisory) <= 2:
@@ -390,6 +396,20 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                 _p(d, f'Остальные {len(advisory)-35} предположений доступны в дополнительном Word-журнале.',
                    size=8.5, color='muted', before=4)
 
+    if long_readings:
+        section_no += 1
+        _section(d, 'Полный текст длинных фрагментов', section_no)
+        _p(d, 'В таблице показано начало длинного фрагмента. Ниже — полная '
+           'формулировка для переозвучки. Это не заменяет проверку по аудио.',
+           size=8.5, color='muted', after=5)
+        for item in long_readings:
+            _p(d, fmt_time(item.get('start', 0)) + '  ·  ' +
+               CATEGORIES.get(item.get('kind'), 'Расхождение'),
+               size=9.0, color='navy', bold=True, before=6, after=2)
+            for label, key in (('ПО РУКОПИСИ', 'expected'),
+                               ('РАСПОЗНАНО', 'spoken')):
+                full = re.sub(r'\s+', ' ', str(item.get(key) or '—')).strip()
+                _p(d, label + ': ' + full, size=9.2, after=3)
     if metadata.get('uncertain'):
         _p(d, f'Не удалось надёжно сопоставить с рукописью: {metadata["uncertain"]} участков. '
            'Проверьте полный журнал.', size=8.4, color='amber_text', before=9)
