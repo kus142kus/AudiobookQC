@@ -18,6 +18,12 @@ on:
 permissions:
   contents: read
 
+# Keep one fast check for the current PR head; avoid queuing obsolete Mac jobs
+# each time a previously failing test receives a targeted fix.
+concurrency:
+  group: aqc-fast-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     name: Fast checks (${{ matrix.os }})
