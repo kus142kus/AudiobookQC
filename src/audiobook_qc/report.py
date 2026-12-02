@@ -251,7 +251,8 @@ def _append_advisory(table, item, no):
 
 def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                advisory: list[dict] | None = None,
-               needs_listening: list[dict] | None = None) -> Document:
+               needs_listening: list[dict] | None = None,
+               all_review_details: bool = False) -> Document:
     d = Document()
     sec = d.sections[0]
     sec.page_height, sec.page_width = Cm(29.7), Cm(21)
@@ -316,7 +317,7 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         for i, item in enumerate(primary, 1):
             _append_reading(table, item, i)
     else:
-        _p(d, 'ПОВТОРЫ И ДУБЛИ: серьёзных кандидатов нет. Это не гарантирует отсутствия ошибок.',
+        _p(d, 'По выбранным критериям серьёзных кандидатов нет. Это НЕ гарантирует отсутствия ошибок.',
            size=9.4, color='muted', before=3, after=4)
 
     needs_listening = needs_listening or []
@@ -335,12 +336,13 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         other_rows = [item for item in needs_listening if not item.get('boundary_candidate')]
         # Rank unverified candidates by real listening value; sort selected
         # entries by time so the narrator can check them efficiently.
-        high_value = sorted(other_rows, key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))[:10]
+        ranked = sorted(other_rows, key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
+        high_value = ranked if all_review_details else ranked[:10]
         shown = sorted(boundary_rows + high_value, key=lambda x: float(x.get('start', 0)))
         for i, item in enumerate(shown, 1):
             _append_reading(table, item, i)
-        if len(other_rows)>10:
-            _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные».',
+        if not all_review_details and len(other_rows)>10:
+            _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные» и в дополнительном Word-журнале.',
                size=8.2, color='muted', before=3)
 
     if editorial:
@@ -374,10 +376,10 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
             table = _new_table(d,
                 ('№ / ВРЕМЯ', 'ВОЗМОЖНОЕ СОБЫТИЕ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
                 (2.2, 4.5, 10.6))
-            for i, item in enumerate(advisory[:35], 1):
+            for i, item in enumerate(advisory if all_review_details else advisory[:35], 1):
                 _append_advisory(table, item, i)
-            if len(advisory) > 35:
-                _p(d, f'Остальные {len(advisory)-35} предположений доступны в полном журнале.',
+            if not all_review_details and len(advisory) > 35:
+                _p(d, f'Остальные {len(advisory)-35} предположений доступны в дополнительном Word-журнале.',
                    size=8.5, color='muted', before=4)
 
     if metadata.get('uncertain'):
@@ -472,6 +474,25 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
             row['review'] = reviews.get(item.get('id'), 'todo')
             advisory.append(row)
 
+    if scope == 'full':
+        # This is explicitly called the FULL journal. Never silently omit
+        # potentially meaningful candidates just because ten stronger items
+        # appeared earlier. The short essential report keeps its strict cap.
+        # Full is an evidence log, NOT a list of proven narrator errors.
+        included_ids = {row.get('id') for row in rows}
+        pending_ids = {row.get('id') for row in needs_listening}
+        for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
+            if (reviews.get(item.get('id')) == 'false'
+                    or item.get('project_variant_allowed')
+                    or item.get('id') in included_ids
+                    or item.get('id') in pending_ids):
+                continue
+            if (item.get('kind') in READING_KINDS or item.get('kind') == 'uncertain'):
+                entry = item.copy()
+                entry['review'] = reviews.get(item.get('id'), 'todo')
+                needs_listening.append(entry)
+                pending_ids.add(item.get('id'))
+
     if scope == 'essential':
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
@@ -500,7 +521,8 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         'dual_unconfirmed': sum(bool(i.get('kind') in READING_KINDS and i.get('dual_checked')
                                       and not i.get('dual_confirmed')) for i in issues),
         'uncertain': sum(i.get('kind') == 'uncertain' for i in issues),
-    }, advisory=advisory, needs_listening=needs_listening)
+    }, advisory=advisory, needs_listening=needs_listening,
+        all_review_details=(scope == 'full'))
     tmp = path.with_suffix('.pending.docx')
     doc.save(str(tmp))
     tmp.replace(path)
