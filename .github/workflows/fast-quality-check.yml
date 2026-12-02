@@ -72,6 +72,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_frozen_docx_recovery_all_platforms.py' -v
           python -m unittest discover -s tests -p 'test_2_0_native_ci_regression.py' -v
           python -m unittest discover -s tests -p 'test_final_editorial_contract.py' -v
+          python -m unittest discover -s tests -p 'test_report_layout.py' -v
           python -m unittest discover -s tests -p 'test_native_offline.py' -v
           python -m unittest discover -s tests -p 'test_regressions.py' -v
           python -m unittest discover -s tests -p 'test_evaluation.py' -v
