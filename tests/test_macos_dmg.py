@@ -126,7 +126,7 @@ class DmgRobustnessTests(unittest.TestCase):
                     fake_app(mount)
                     (mount/'Applications').symlink_to('/Applications')
                 return subprocess.CompletedProcess(args, 0, 'OK', '')
-            with patch.object(dmg, 'run_hdiutil', side_effect=runner), \\
+            with patch.object(dmg, 'run_hdiutil', side_effect=runner), \
                  patch.object(dmg, 'verify_mounted_app_runtime') as smoke:
                 dmg.verify_image(image, temp_base=root)
             self.assertEqual(commands, ['verify', 'attach', 'detach'])
@@ -137,7 +137,7 @@ class DmgRobustnessTests(unittest.TestCase):
         from types import SimpleNamespace
         calls=[]
         fake=SimpleNamespace(verify=lambda *args: calls.append(args))
-        with tempfile.TemporaryDirectory() as td, \\
+        with tempfile.TemporaryDirectory() as td, \
              patch.dict(sys.modules, {'check_bundle':fake}):
             root=Path(td)
             dmg.verify_mounted_app_runtime(root)
@@ -161,7 +161,7 @@ class DmgRobustnessTests(unittest.TestCase):
                     fake_app(mount)
                     (mount/'Applications').symlink_to('/Applications')
                 return subprocess.CompletedProcess(args,0,'OK','')
-            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \
                  patch.object(dmg,'verify_mounted_app_runtime',
                               side_effect=RuntimeError('Mounted GUI did not start')):
                 with self.assertRaisesRegex(RuntimeError,'Mounted GUI did not start'):
