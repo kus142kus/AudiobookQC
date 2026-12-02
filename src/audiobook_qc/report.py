@@ -420,7 +420,16 @@ def _listening_priority(item: dict) -> int:
 
 
 def generate_report(path: Path, project: dict, issues: list[dict], start: float, end: float,
-                    final: bool = False, reviews: dict | None = None):
+                    final: bool = False, reviews: dict | None = None,
+                    scope: str = 'full'):
+    """Build the edit queue (essential) or the separate evidence log (full).
+
+    A concise correction sheet must not mix in speculative acoustic events,
+    minor word inflections or the entire backlog of ASR disagreements.
+    Original evidence is retained in project JSON and the full review file.
+    """
+    if scope not in ('essential', 'full'):
+        raise ValueError('Unknown Word report scope')
     reviews = reviews or {}
     rows = []
     for item in sorted(issues, key=lambda x: x['start']):
@@ -448,7 +457,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
             (item.get('kind') == 'replacement' and
              close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
              item.get('dual_checked')) or
-            (item.get('verification_skip') == 'budget' and
+            (item.get('verification_skip') in ('budget', 'error') and
              item.get('kind') in READING_KINDS and
              not (item.get('kind') == 'replacement' and
                   low_value_difference(item.get('spoken',''), item.get('expected',''))))):
@@ -463,9 +472,23 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
             row['review'] = reviews.get(item.get('id'), 'todo')
             advisory.append(row)
 
+    if scope == 'essential':
+        # The default file is the narrator's *action list*, not a dump of
+        # recognition guesses. Dangerous omissions, negations, and boundary
+        # warnings remain visible even without independent confirmation.
+        rows = [item for item in rows if not _editorial_variant(item)]
+        boundaries = [item for item in needs_listening if item.get('boundary_candidate')]
+        critical = [item for item in needs_listening
+                    if not item.get('boundary_candidate')
+                    and _listening_priority(item) >= 390]
+        critical.sort(key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
+        needs_listening = boundaries + critical[:8]
+        advisory = []
     path.parent.mkdir(parents=True, exist_ok=True)
     label = 'Вся запись' if final else f'Часть · {fmt_time(start)}–{fmt_time(end)}'
-    doc = _build_doc('Проверка озвучки', label, rows, {
+    heading = ('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ' if scope == 'essential'
+               else 'Подробный журнал проверки озвучки')
+    doc = _build_doc(heading, label, rows, {
         'audio_name': project['audio_name'], 'text_name': project['text_name'],
         'range': f'{fmt_time(start)}–{fmt_time(end)}',
         'total': len(issues),

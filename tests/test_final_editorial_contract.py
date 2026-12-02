@@ -1,0 +1,109 @@
+"""Contract of the father's simple two-file → important-only Word workflow.
+
+These tests exercise deterministic filtering and DOCX contents, not real
+speech accuracy. Never label unverified candidates as proven narrator errors.
+"""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+from docx import Document
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'src'))
+from audiobook_qc.report import generate_report
+from audiobook_qc.dual_engine import omission_supported, classify_independent
+
+
+def doc_text(path):
+    doc=Document(path)
+    return ('\n'.join(p.text for p in doc.paragraphs) + '\n' +
+            '\n'.join(c.text for t in doc.tables for row in t.rows for c in row.cells))
+
+
+class FinalEditorialContract(unittest.TestCase):
+    def item(self, id, kind, expected, spoken, start, **updates):
+        row={'id':id,'kind':kind,'start':start,'end':start+1,
+             'severity':'high','rechecked':True,'dual_checked':True,
+             'dual_confirmed':True,'expected':expected,'spoken':spoken,
+             'reason':'Independent check only; verify on listening'}
+        row.update(updates)
+        return row
+
+    def test_primary_word_is_short_and_detailed_word_preserves_evidence(self):
+        findings=[
+            self.item('true','replacement','городе','доме',324),
+            self.item('manual','manual','как','когда',380,
+                      dual_checked=False,dual_confirmed=False,rechecked=False),
+            self.item('case','replacement','несчастий','несчастья',104),
+            self.item('budget','replacement','Он не вернулся','Он вернулся',
+                      580,dual_checked=False,dual_confirmed=False,
+                      rechecked=False,verification_skip='budget'),
+            self.item('failed','omission','возможно пропущенное предложение','—',900,
+                      severity='review',dual_checked=False,dual_confirmed=False,
+                      rechecked=False,verification_skip='error'),
+            self.item('boundary','omission','потерянный целый абзац','—',1200,
+                      severity='review',dual_checked=False,dual_confirmed=False,
+                      rechecked=False,boundary_candidate=True),
+            self.item('click','sound_event','—','—',744,
+                      severity='review',dual_checked=False,dual_confirmed=False,
+                      rechecked=False,reason='Спекулятивный щелчок'),
+            self.item('stress','stress','лиса́','лиса',800,
+                      severity='review',dual_checked=False,dual_confirmed=False,
+                      rechecked=False,reason='Грубая оценка ударения'),
+        ]
+        project={'audio_name':'16_01.mp3','text_name':'16_01.docx',
+                 'report_policy':'dual-gigaam','verification_mode':'thorough'}
+        with tempfile.TemporaryDirectory() as d:
+            concise=Path(d)/'Полный_отчёт.docx'
+            extended=Path(d)/'Дополнительно'/'Полный_журнал.docx'
+            generate_report(concise,project,findings,0,1200,scope='essential')
+            generate_report(extended,project,findings,0,1200,scope='full')
+            one=doc_text(concise)
+            all_=doc_text(extended)
+            for needed in ('городе','доме','00:05:24',
+                           '00:06:20','потерянный целый абзац',
+                           '00:20:00','Он не вернулся',
+                           'возможно пропущенное предложение'):
+                self.assertIn(needed,one)
+            self.assertIn('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ',one)
+            for unneeded in ('несчастий','несчастья','Спекулятивный щелчок',
+                             'Грубая оценка ударения'):
+                self.assertNotIn(unneeded,one)
+                self.assertIn(unneeded,all_)
+            self.assertIn('Подробный журнал проверки озвучки',all_)
+            self.assertIn('не являются установленным браком',all_)
+            self.assertLess(len(one),len(all_))
+
+    def test_still_preserves_original_including_manually_added_short_finding(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'essential.docx'
+            issue=self.item('manual','manual','не','—',10,
+                            dual_confirmed=False,rechecked=False,dual_checked=False)
+            generate_report(path,{'audio_name':'a.mp3','text_name':'b.docx'},
+                            [issue],0,20,scope='essential')
+            text=doc_text(path)
+            self.assertIn('00:00:10',text)
+            self.assertIn('не',text)
+
+    def test_no_false_full_omission_when_gigaam_heard_middle(self):
+        issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
+                        before_anchor='в одной старой комнате',
+                        after_anchor='он снова заплакал')
+        plausible='в одной старой комнате это важная часть он снова заплакал'
+        self.assertFalse(omission_supported(issue,plausible))
+        self.assertFalse(classify_independent(issue,plausible).get('dual_confirmed'))
+        self.assertTrue(omission_supported(issue,
+                        'в одной старой комнате он снова заплакал'))
+
+    def test_unknown_scope_is_not_silently_accepted(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                generate_report(Path(d)/'x.docx',
+                                {'audio_name':'a','text_name':'b'},[],
+                                0,1,scope='silent_drop_all')
+
+
+if __name__ == '__main__':
+    unittest.main()

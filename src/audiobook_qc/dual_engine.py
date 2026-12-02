@@ -263,7 +263,9 @@ def classify_independent(issue: dict, second_text: str) -> dict:
     out = dict(issue)
     if out.get('kind') not in ('replacement', 'omission', 'extra', 'repeat'):
         return out
-    out.update({'rechecked': True, 'dual_checked': True,
+    # A previous verification may have confirmed this candidate. Never
+    # inherit stale proof when a fresh decoder run no longer supports it.
+    out.update({'rechecked': True, 'dual_checked': True, 'dual_confirmed': False,
                 'verifier': 'GigaAM v3 E2E CTC', 'confidence': 'low'})
     expected, spoken = issue.get('expected', ''), issue.get('spoken', '')
     if issue['kind'] == 'repeat':
@@ -328,7 +330,26 @@ def omission_supported(issue: dict, transcript: str) -> bool:
     before, after = before[-3:], after[:3]
     before_starts = [i for i in range(len(words)-2) if words[i:i+3] == before]
     after_starts = [i for i in range(len(words)-2) if words[i:i+3] == after]
-    return any(0 <= j-i <= 25 and j >= i+3 for i in before_starts for j in after_starts)
+    missing = [normalize(w) for w in tokenize(issue.get('expected', ''))]
+    if not missing:
+        return False
+    for i in before_starts:
+        for j in after_starts:
+            if not (i+3 <= j <= i+25):
+                continue
+            middle = words[i+3:j]
+            # Both anchors alone do not prove a missing sentence. ASR may
+            # paraphrase or misrecognize only a word in the middle; avoid
+            # escalating that to a confirmed *entire* omission.
+            if len(missing) == 1 and missing[0] in middle:
+                continue
+            if len(missing) >= 2 and any(
+                    middle[k:k+2] == missing[t:t+2]
+                    for k in range(len(middle)-1)
+                    for t in range(len(missing)-1)):
+                continue
+            return True
+    return False
 
 
 def contains_repeat(transcript: str) -> bool:
@@ -459,6 +480,7 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
             # Do not erase evidence or fake independent agreement.
             issue.update({'severity': 'review', 'confidence': 'low',
                           'rechecked': False, 'dual_checked': False,
+                          'dual_confirmed': False, 'verification_skip': 'error',
                           'reason': f'Независимая проверка не выполнена ({type(exc).__name__}). '
                                     'Предупреждение сохранено в полном журнале.'})
         if on_result is not None and result[i].get('dual_checked'):
