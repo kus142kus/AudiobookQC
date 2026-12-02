@@ -41,11 +41,11 @@ def _version_tuple(raw: str) -> tuple[int, int]:
 def _min_deployment_versions(otool_output: str) -> list[tuple[int, int]]:
     """Parse LC_BUILD_VERSION or legacy LC_VERSION_MIN_MACOSX load commands."""
     found = []
-    for block in re.split(r"(?m)^\\s*Load command \\d+\\s*$", otool_output):
-        if re.search(r"\\bcmd\\s+LC_BUILD_VERSION\\b", block):
-            match = re.search(r"\\bminos\\s+(\\d+(?:\\.\\d+){0,2})\\b", block)
-        elif re.search(r"\\bcmd\\s+LC_VERSION_MIN_MACOSX\\b", block):
-            match = re.search(r"\\bversion\\s+(\\d+(?:\\.\\d+){0,2})\\b", block)
+    for block in re.split(r"(?m)^\s*Load command \d+\s*$", otool_output):
+        if re.search(r"\bcmd\s+LC_BUILD_VERSION\b", block):
+            match = re.search(r"\bminos\s+(\d+(?:\.\d+){0,2})\b", block)
+        elif re.search(r"\bcmd\s+LC_VERSION_MIN_MACOSX\b", block):
+            match = re.search(r"\bversion\s+(\d+(?:\.\d+){0,2})\b", block)
         else:
             continue
         if not match:
