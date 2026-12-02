@@ -32,6 +32,14 @@ class PrecisionReportTests(unittest.TestCase):
         self.assertTrue(low_value_difference('голубовато прозрачном',
                                              'голубовато-прозрачном'))
         self.assertTrue(low_value_difference('где либо', 'где-либо'))
+        # Acoustically identical Russian homophones are NOT recorder errors
+        # merely because ASR chose another spelling.
+        for expected, spoken in [('кампания','компания'),
+                                 ('примерять','примирять'),
+                                 ('посветить','посвятить')]:
+            with self.subTest(expected=expected,spoken=spoken):
+                self.assertTrue(low_value_difference(spoken, expected))
+                self.assertEqual('review', effective_severity(self.issue(expected,spoken)))
         # Similar inflection endings are still reviewable, not proven errors.
         for a,b in [('несчастий','несчастья'), ('несчастия','несчастья'),
                     ('страдание','страдания')]:
