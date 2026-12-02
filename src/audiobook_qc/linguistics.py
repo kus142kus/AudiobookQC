@@ -9,36 +9,112 @@ import re
 import unicodedata
 
 VOWELS = 'аеёиоуыэюя'
-TOKEN = re.compile(r'[а-яёА-ЯЁ]+(?:[\u0301][а-яёА-ЯЁ]+)*')
+TOKEN = re.compile(r'[а-яёА-ЯЁ\u0301+]+')
+
+# Very short, deliberately conservative homograph set. These are NOT errors:
+# the spelling alone cannot tell which lexical stress the narrator used.
+# Only put possible stress-bearing alternatives into the optional Word log.
+AMBIGUOUS_STRESS = {
+    'замок': ('за́мок', 'замо́к'),
+    'замки': ('за́мки', 'замки́'),
+    'мука': ('му́ка', 'мука́'),
+    'муки': ('му́ки', 'муки́'),
+    'атлас': ('а́тлас', 'атла́с'),
+    'орган': ('о́рган', 'орга́н'),
+    'белки': ('бе́лки', 'белки́'),
+    'стрелки': ('стре́лки', 'стрелки́'),
+    'кружки': ('кру́жки', 'кружки́'),
+    'полки': ('по́лки', 'полки́'),
+    'стоит': ('сто́ит', 'стои́т'),
+    'начала': ('на́чала', 'начала́'),
+    'плачу': ('пла́чу', 'плачу́'),
+    'пили': ('пи́ли', 'пили́'),
+    'вести': ('ве́сти', 'вести́'),
+}
+
 
 def clean(word):
-    return unicodedata.normalize('NFC',word).casefold().replace('\u0301','').replace('+','').replace('ё','е')
+    return unicodedata.normalize('NFC', word).casefold().replace('\u0301','').replace('+','').replace('ё','е')
+
+
+def _stress_vowel_index(raw: str, *, auto_yo: bool = False) -> int | None:
+    """Parse combining acute (+ after vowel, or + immediately before vowel).
+
+    Never infer stress from the shape of an unaccented ordinary word.
+    A single ё is intrinsically stressed; contradictions must abstain.
+    """
+    raw = unicodedata.normalize('NFC', raw).casefold()
+    vowel_positions = [i for i, char in enumerate(raw) if char in VOWELS]
+    if len(vowel_positions) < 1:
+        return None
+    explicit = set()
+    for syllable, i in enumerate(vowel_positions):
+        if i + 1 < len(raw) and raw[i+1] == '\u0301':
+            explicit.add(syllable)
+        if i > 0 and raw[i-1] == '+':
+            explicit.add(syllable)
+        # Keep older glossary syntax: 'ли+са' marks the preceding vowel.
+        if (i+1 < len(raw) and raw[i+1] == '+'
+                and (i+2 == len(raw) or raw[i+2] not in VOWELS)):
+            explicit.add(syllable)
+    if auto_yo:
+        explicit.update(j for j,i in enumerate(vowel_positions) if raw[i] == 'ё')
+    return next(iter(explicit)) if len(explicit) == 1 else None
 
 
 def glossary_lines(raw: str) -> dict:
-    """One entry per line, optional U+0301 or + to mark the stressed vowel.
+    """User-supplied, optional stress entries. No glossary is required.
 
-    Example: `княги́ня` or `княги+ня`. Expressions without stress marks are
-    still protected terms/names but cannot be checked for acoustic stress.
+    Supports 'княги́ня', '+ before vowel' and the old '+ after vowel' form.
+    Unmarked words still protect names but do not assert lexical stress.
     """
-    entries={}
+    entries = {}
     for line in raw.splitlines()[:2000]:
-        line=line.strip().split('#',1)[0].strip()
-        if not line or len(line)>120: continue
-        norm=clean(line)
-        if not re.fullmatch(r'[а-яё]+(?:[- ][а-яё]+)*',norm): continue
-        vowels=[m.start() for m in re.finditer('[аеёиоуыэюя]',line.lower())]
-        stress=None
-        if '\u0301' in line:
-            idx=line.index('\u0301')
-            stressed=[i for i,v in enumerate(vowels) if v==idx-1]
-            if stressed:stress=stressed[0]
-        elif '+' in line:
-            idx=line.index('+')
-            stressed=[i for i,v in enumerate(vowels) if v==idx-1]
-            if stressed:stress=stressed[0]
-        entries[norm]={'display':line,'accent':stress}
+        line = line.strip().split('#',1)[0].strip()
+        if not line or len(line) > 120:
+            continue
+        norm = clean(line)
+        if not re.fullmatch(r'[а-яё]+(?:[- ][а-яё]+)*', norm):
+            continue
+        entries[norm] = {'display':line,'accent':_stress_vowel_index(line)}
     return entries
+
+
+def auto_accented_targets(manuscript: str) -> dict:
+    """No-download stress reference for explicit acute marks and written ё.
+
+    Russian unaccented text does NOT provide normative stress positions.
+    A manuscript with e instead of ё cannot be reliably 'fixed' by a rule.
+    """
+    groups = {}
+    spellings = {}
+    unmarked_ambiguous = set()
+    for match in TOKEN.finditer(manuscript):
+        raw = match.group()
+        norm = clean(raw)
+        if len(norm) < 3 or not norm.isalpha() or raw.isupper():
+            continue
+        written = raw.casefold().replace('\u0301','').replace('+','')
+        spellings.setdefault(norm,set()).add(written)
+        stress = _stress_vowel_index(raw, auto_yo=True)
+        if stress is None:
+            if norm in AMBIGUOUS_STRESS:
+                unmarked_ambiguous.add(norm)
+            continue
+        if sum(c in VOWELS for c in norm) < 2:
+            continue
+        group = groups.setdefault(norm, {})
+        group[stress] = raw
+    # Stop on confusable spellings like все/всё and on homographs where
+    # other occurrences are unmarked: a single reference stress cannot
+    # safely be applied to multiple contextual meanings.
+    return {
+        norm:{'display':next(iter(versions.values())),
+              'accent':next(iter(versions))}
+        for norm,versions in groups.items()
+        if len(versions)==1 and norm not in unmarked_ambiguous
+        and len(spellings.get(norm,())) == 1
+    }
 
 
 def auto_names(source: str) -> set[str]:
@@ -69,48 +145,89 @@ def annotate_term_issues(issues: list[dict], source: str, glossary: dict) -> Non
 
 def acoustic_stress_candidates(wav_path, absolute_start: float, inner_start: float,
                                inner_end: float, words: list[dict], glossary: dict,
-                               limit: int = 12) -> list[dict]:
-    """Heuristic check only for manually accented words, with strict abstention.
+                               limit: int = 12, *, manuscript: str = '') -> list[dict]:
+    """Conservative *listening* hints only — never acoustic proof of stress.
 
-    Samples are divided into roughly syllabic regions of the ASR word interval.
-    Forced phoneme alignment is absent; a suspected stress mismatch is a prompt
-    to listen, not evidence. This makes the limitation visible to reviewers.
+    In addition to optional glossary entries, discover high-risk homographs
+    directly in the manuscript and ASR words (no user dictionary required).
+    The audio is used for timestamps and a silence gate, not to claim which
+    meaning the narrator actually pronounced. Accent predictions stay OUT of
+    the father's primary error list.
     """
     import wave
     import numpy as np
-    targets={k:v for k,v in glossary.items() if v['accent'] is not None and ' ' not in k}
-    if not targets:return []
-    result=[]
-    with wave.open(str(wav_path),'rb') as w:
-        rate=w.getframerate()
-        if rate!=16000 or w.getnchannels()!=1 or w.getsampwidth()!=2:return []
-        raw=np.frombuffer(w.readframes(w.getnframes()),dtype='<i2')
+    if not words or limit <= 0:
+        return []
+    targets = {k:v for k,v in glossary.items()
+               if isinstance(v,dict) and v.get('accent') is not None
+               and ' ' not in k}
+    source_words = {clean(m.group()) for m in TOKEN.finditer(manuscript)} if manuscript else None
+    relevant = []
     for word in words:
-        spelling=clean(word.get('word',''))
-        item=targets.get(spelling)
-        if not item: continue
-        n=sum(ch in VOWELS for ch in spelling)
-        if n<2 or n>6 or item['accent']>=n:continue
-        t0,t1=float(word['start']),float(word['end'])
-        if t0<inner_start or t0>=inner_end or not .25<=t1-t0<=1.8:continue
-        a=max(0,int((t0-absolute_start)*rate));b=min(len(raw),int((t1-absolute_start)*rate))
-        if b-a<rate*.20:continue
-        # Acoustic energy at rough syllable center, NOT true vowel alignment.
-        fragment=raw[a:b].astype(np.float32)/32768.0
-        border=np.linspace(0,len(fragment),n+1,dtype=int)
-        energies=[float(np.sqrt(np.mean(fragment[border[i]:border[i+1]]**2)))
-                  if border[i+1]>border[i] else 0 for i in range(n)]
-        observed=int(np.argmax(energies))
-        reference=energies[item['accent']]
-        if (observed!=item['accent'] and energies[observed]>.045 and
-                energies[observed]>reference*2.5 and reference>.003):
-            row={'kind':'stress','severity':'review','confidence':'low',
-                 'start':round(t0,2),'end':round(t1,2),'spoken':word['word'],
-                 'expected':item['display'],
-                 'reason':'Предполагаемое отличие ритмического акцента от помеченного в словаре. Это ГРУБАЯ оценка энергии, не распознавание ударения; обязательно проверить на слух.'}
-            row['id']=hashlib.sha256(f'stress|{t0:.2f}|{spelling}'.encode()).hexdigest()[:14]
-            result.append(row)
-            if len(result)>=limit:break
+        token = clean(str(word.get('word','')))
+        if (token in targets or token in AMBIGUOUS_STRESS) and (
+                source_words is None or token in source_words):
+            relevant.append((word,token))
+    if not relevant:
+        return []
+    with wave.open(str(wav_path), 'rb') as w:
+        rate = w.getframerate()
+        if rate != 16000 or w.getnchannels() != 1 or w.getsampwidth() != 2:
+            return []
+        raw = np.frombuffer(w.readframes(w.getnframes()),dtype='<i2')
+    result = []
+    for word,spelling in relevant:
+        if len(result) >= limit:
+            break
+        t0,t1 = float(word.get('start',-1)),float(word.get('end',-1))
+        if (t0 < inner_start or t0 >= inner_end or
+                not .22 <= t1-t0 <= 1.8):
+            continue
+        a = max(0,int((t0-absolute_start)*rate))
+        b = min(len(raw),int((t1-absolute_start)*rate))
+        if b-a < int(rate*.18):
+            continue
+        fragment = raw[a:b].astype(np.float32)/32768.0
+        rms = float(np.sqrt(np.mean(fragment*fragment)))
+        if not np.isfinite(rms) or rms < .009:
+            # Whisper can hallucinate words in a quiet/no-speech interval.
+            continue
+        item = targets.get(spelling)
+        n = sum(ch in VOWELS for ch in spelling)
+        if item and 2 <= n <= 6 and 0 <= item['accent'] < n:
+            # Deliberately low-confidence: without phoneme/vowel alignment,
+            # dividing a word evenly into syllables does not prove stress.
+            border=np.linspace(0,len(fragment),n+1,dtype=int)
+            energies=[float(np.sqrt(np.mean(fragment[border[i]:border[i+1]]**2)))
+                      if border[i+1]>border[i] else 0 for i in range(n)]
+            observed=int(np.argmax(energies))
+            reference=energies[item['accent']]
+            if (observed!=item['accent'] and energies[observed]>.045 and
+                    energies[observed]>reference*2.5 and reference>.003):
+                result.append({
+                    'kind':'stress','severity':'review','confidence':'low',
+                    'start':round(t0,2),'end':round(t1,2),
+                    'spoken':word['word'],'expected':item['display'],
+                    'reason':('Предполагаемое отличие ритмического акцента от ударения, '
+                              'указанного в рукописи или словаре. Это ГРУБАЯ оценка энергии, '
+                              'не распознавание ударной гласной; проверить на слух.'),
+                    'id':hashlib.sha256(
+                        f'stress-acoustic|{t0:.2f}|{spelling}'.encode()).hexdigest()[:14],
+                })
+            continue
+        if spelling in AMBIGUOUS_STRESS:
+            alternatives = AMBIGUOUS_STRESS[spelling]
+            result.append({
+                'kind':'stress','severity':'review','confidence':'low',
+                'start':round(t0,2),'end':round(t1,2),
+                'spoken':word['word'],
+                'expected':' / '.join(alternatives),
+                'reason':('Слово с двумя нормативными ударениями и разными значениями: '
+                          + ' / '.join(alternatives) + '. Программа НЕ установила, '
+                          'какой вариант прозвучал: проверьте по контексту на слух.'),
+                'id':hashlib.sha256(
+                    f'stress-homograph|{t0:.2f}|{spelling}'.encode()).hexdigest()[:14],
+            })
     return result
 
 
