@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/recover-tested-2-0-core.yml'
+  # If an app-originated merge does not trigger a push workflow, a deliberate
+  # project maintenance issue can trigger this same verified one-time release.
+  # The title gate makes unrelated issues inert.
+  issues:
+    types: [opened]
 
 permissions:
   contents: write
@@ -21,6 +26,7 @@ concurrency:
 
 jobs:
   publish-tested-binaries:
+    if: github.event_name == 'push' || (github.event_name == 'issues' && github.event.issue.title == 'AQC: publish verified bca78adf Mac release')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
