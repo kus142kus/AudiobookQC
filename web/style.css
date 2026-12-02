@@ -14,7 +14,7 @@
 
 /* Human feedback: optional form inside the same offline desktop window. */
 .missing-form{padding:21px 23px;margin:0 0 16px}.missing-form p{margin:5px 0 16px}
-.missing-form input{display:block;width:100%;margin-bottom:13px;border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--ink);background:#fff}
+.missing-form input,.missing-form textarea{display:block;width:100%;margin-bottom:13px;border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--ink);background:#fff}.missing-form textarea{min-height:84px;resize:vertical;line-height:1.55;white-space:pre-wrap}
 .missing-form .button-row{margin-top:7px}
 
 /* Quality stage A: clear coverage and inline manuscript context. */
