@@ -99,6 +99,26 @@ def verify_layout(mount: Path) -> None:
     print('AQC_DMG_MOUNT_CONTENTS_OK', flush=True)
 
 
+
+def verify_mounted_app_runtime(mount: Path) -> None:
+    """Smoke the exact executable a user receives INSIDE the mounted DMG.
+
+    The native bundle is already checked with real Whisper/GigaAM/YAMNet before
+    packaging. Here we recheck native GUI, bundled Word templates and private
+    DOCX+MP3-to-Word workflow after hdiutil has written the release image.
+    This must stay a hard release gate: moving an .app into a DMG can change
+    resource paths and break an otherwise valid built .app.
+    """
+    from check_bundle import verify as check_frozen_app
+    executable = mount / "AudiobookQC.app" / "Contents" / "MacOS" / "AudiobookQC"
+    for flag, timeout in (("--smoke-gui", 120), ("--self-test", 180),
+                          ("--test-project", 240)):
+        print(f"AQC_MOUNTED_DMG_PROBE_START {flag}", flush=True)
+        check_frozen_app(executable, flag, timeout)
+    print("AUDIOBOOK_QC_MOUNTED_DMG_APP_OK", flush=True)
+
+
+
 def verify_image(image: Path, *, temp_base: Path | None = None) -> None:
     """Run hdiutil's real integrity check and mount smoke test; do not skip either."""
     image = Path(image).resolve()
@@ -121,6 +141,7 @@ def verify_image(image: Path, *, temp_base: Path | None = None) -> None:
                          str(mount), str(image)], attempts=5, timeout=180)
             attached = True
             verify_layout(mount)
+            verify_mounted_app_runtime(mount)
         except Exception as exc:
             error = exc
             raise
