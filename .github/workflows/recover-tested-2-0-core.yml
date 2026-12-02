@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   publish-tested-binaries:
-    if: github.event_name == 'push' || (github.event_name == 'issues' && github.event.issue.title == 'AQC: publish verified bca78adf Mac release')
+    if: github.event_name == 'push' || (github.event_name == 'issues' && github.event.issue.title == 'AQC_publish_verified_bca78adf_Mac_release')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
