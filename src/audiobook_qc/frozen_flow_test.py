@@ -100,6 +100,18 @@ def smoke_two_files() -> None:
             def transcribe(self, _path):
                 return fake_text
 
+        def fake_primary(_model_name):
+            loaded = object()
+            worker.MODEL_CACHE['whisper-smoke'] = loaded
+            return loaded
+
+        def fake_secondary():
+            # The packaged Mac path must NOT keep Whisper in its Python model
+            # cache when constructing the next heavyweight GigaAM instance.
+            assert worker.MODEL_CACHE == {}, (
+                'Whisper model still cached while GigaAM loads on Mac')
+            return FakeIndependent()
+
         class FakeEvents:
             def inspect(self, *_args, **_kwargs):
                 return []
@@ -108,17 +120,21 @@ def smoke_two_files() -> None:
         # discovery, MP3 probing and decoding, DOCX loading, text alignment,
         # independent verification selection, JSON persistence and Word export.
         with patch.object(worker, "ROOT", isolated_data), \
+             patch.object(worker, "MODEL_CACHE", {}), \
+             patch.dict(os.environ, {"AQC_SEQUENTIAL_ASR": "1"}), \
              patch("audiobook_qc.desktop.resolve_model", return_value=folder), \
              patch.object(dual_engine, "resolve_secondary_dir", return_value=folder), \
              patch.object(events, "_manifest_verified", return_value=None), \
-             patch.object(worker, "load_model", return_value=object()), \
+             patch.object(worker, "load_model", side_effect=fake_primary), \
              patch.object(worker, "transcribe_chunk", return_value=fake_words), \
-             patch.object(dual_engine, "load_secondary_model", return_value=FakeIndependent()), \
+             patch.object(dual_engine, "load_secondary_model", side_effect=fake_secondary), \
              patch.object(events, "AudioEventDetector", return_value=FakeEvents()):
             pid = create_project(audio, manuscript, part_minutes=5,
                                  verification_mode="thorough")
             worker.model_worker(pid)
             job = worker.load_job(pid)
+            assert worker.MODEL_CACHE == {}, (
+                "Sequential Mac flow kept a heavy Whisper model after GigaAM")
             if job["status"] != "completed":
                 trace = worker.job_dir(pid) / "error.log"
                 detail = trace.read_text(encoding="utf-8")[-3500:] if trace.exists() else job.get("message", "")
