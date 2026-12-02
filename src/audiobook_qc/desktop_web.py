@@ -61,7 +61,8 @@ def discover_input_pair(folder: Path) -> dict[str, str]:
     # would break the one-folder/two-real-files workflow.
     files = [p for p in folder.iterdir()
              if p.is_file() and not p.is_symlink()
-             and not p.name.startswith(('~
+             and not p.name.startswith(('~' + chr(36), '._'))]
+    audio = [p for p in files if p.suffix.lower() in AUDIO_SUFFIXES]
     text = [p for p in files if p.suffix.lower() in TEXT_SUFFIXES]
     if len(audio) != 1 or len(text) != 1:
         raise ValueError(

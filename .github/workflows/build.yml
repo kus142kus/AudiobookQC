@@ -55,6 +55,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Compile EVERY Python module before gigabyte-scale model installation
+        shell: bash
+        run: python -m compileall -q src scripts tests run.py
       - name: Verify actual runner OS and architecture BEFORE costly setup
         shell: bash
         run: python scripts/check_ci_platform.py "${{ matrix.target }}"
