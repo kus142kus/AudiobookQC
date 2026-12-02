@@ -9,36 +9,99 @@ import re
 import unicodedata
 
 VOWELS = 'аеёиоуыэюя'
-TOKEN = re.compile(r'[а-яёА-ЯЁ]+(?:[\u0301][а-яёА-ЯЁ]+)*')
+TOKEN = re.compile(r'[а-яёА-ЯЁ\u0301+]+')
+
+# Very short, deliberately conservative homograph set. These are NOT errors:
+# the spelling alone cannot tell which lexical stress the narrator used.
+# Only put possible stress-bearing alternatives into the optional Word log.
+AMBIGUOUS_STRESS = {
+    'замок': ('за́мок', 'замо́к'),
+    'замки': ('за́мки', 'замки́'),
+    'мука': ('му́ка', 'мука́'),
+    'муки': ('му́ки', 'муки́'),
+    'атлас': ('а́тлас', 'атла́с'),
+    'орган': ('о́рган', 'орга́н'),
+    'белки': ('бе́лки', 'белки́'),
+    'стрелки': ('стре́лки', 'стрелки́'),
+    'кружки': ('кру́жки', 'кружки́'),
+    'полки': ('по́лки', 'полки́'),
+    'стоит': ('сто́ит', 'стои́т'),
+    'начала': ('на́чала', 'начала́'),
+    'плачу': ('пла́чу', 'плачу́'),
+    'пили': ('пи́ли', 'пили́'),
+    'вести': ('ве́сти', 'вести́'),
+}
+
 
 def clean(word):
-    return unicodedata.normalize('NFC',word).casefold().replace('\u0301','').replace('+','').replace('ё','е')
+    return unicodedata.normalize('NFC', word).casefold().replace('\u0301','').replace('+','').replace('ё','е')
+
+
+def _stress_vowel_index(raw: str, *, auto_yo: bool = False) -> int | None:
+    """Parse combining acute (+ after vowel, or + immediately before vowel).
+
+    Never infer stress from the shape of an unaccented ordinary word.
+    A single ё is intrinsically stressed; contradictions must abstain.
+    """
+    raw = unicodedata.normalize('NFC', raw).casefold()
+    vowel_positions = [i for i, char in enumerate(raw) if char in VOWELS]
+    if len(vowel_positions) < 1:
+        return None
+    explicit = set()
+    for syllable, i in enumerate(vowel_positions):
+        if i + 1 < len(raw) and raw[i+1] == '\u0301':
+            explicit.add(syllable)
+        if i > 0 and raw[i-1] == '+':
+            explicit.add(syllable)
+        # Keep older glossary syntax: 'ли+са' marks the preceding vowel.
+        if (i+1 < len(raw) and raw[i+1] == '+'
+                and (i+2 == len(raw) or raw[i+2] not in VOWELS)):
+            explicit.add(syllable)
+    if auto_yo:
+        explicit.update(j for j,i in enumerate(vowel_positions) if raw[i] == 'ё')
+    return next(iter(explicit)) if len(explicit) == 1 else None
 
 
 def glossary_lines(raw: str) -> dict:
-    """One entry per line, optional U+0301 or + to mark the stressed vowel.
+    """User-supplied, optional stress entries. No glossary is required.
 
-    Example: `княги́ня` or `княги+ня`. Expressions without stress marks are
-    still protected terms/names but cannot be checked for acoustic stress.
+    Supports 'княги́ня', '+ before vowel' and the old '+ after vowel' form.
+    Unmarked words still protect names but do not assert lexical stress.
     """
-    entries={}
+    entries = {}
     for line in raw.splitlines()[:2000]:
-        line=line.strip().split('#',1)[0].strip()
-        if not line or len(line)>120: continue
-        norm=clean(line)
-        if not re.fullmatch(r'[а-яё]+(?:[- ][а-яё]+)*',norm): continue
-        vowels=[m.start() for m in re.finditer('[аеёиоуыэюя]',line.lower())]
-        stress=None
-        if '\u0301' in line:
-            idx=line.index('\u0301')
-            stressed=[i for i,v in enumerate(vowels) if v==idx-1]
-            if stressed:stress=stressed[0]
-        elif '+' in line:
-            idx=line.index('+')
-            stressed=[i for i,v in enumerate(vowels) if v==idx-1]
-            if stressed:stress=stressed[0]
-        entries[norm]={'display':line,'accent':stress}
+        line = line.strip().split('#',1)[0].strip()
+        if not line or len(line) > 120:
+            continue
+        norm = clean(line)
+        if not re.fullmatch(r'[а-яё]+(?:[- ][а-яё]+)*', norm):
+            continue
+        entries[norm] = {'display':line,'accent':_stress_vowel_index(line)}
     return entries
+
+
+def auto_accented_targets(manuscript: str) -> dict:
+    """No-download stress reference for explicit acute marks and written ё.
+
+    Russian unaccented text does NOT provide normative stress positions.
+    A manuscript with e instead of ё cannot be reliably 'fixed' by a rule.
+    """
+    groups = {}
+    for match in TOKEN.finditer(manuscript):
+        raw = match.group()
+        norm = clean(raw)
+        if len(norm) < 3 or not norm.isalpha() or raw.isupper():
+            continue
+        stress = _stress_vowel_index(raw, auto_yo=True)
+        if stress is None or sum(c in VOWELS for c in norm) < 2:
+            continue
+        group = groups.setdefault(norm, {})
+        group[stress] = raw
+    # If multiple different stresses occur for identical spelling, there is
+    # contextual ambiguity. Never merge them into a misleading universal rule.
+    return {norm:{'display':next(iter(versions.values())),
+                  'accent':next(iter(versions))}
+            for norm,versions in groups.items() if len(versions)==1}
 
 
 def auto_names(source: str) -> set[str]:
