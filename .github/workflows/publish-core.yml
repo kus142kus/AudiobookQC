@@ -52,7 +52,7 @@ jobs:
         if: steps.source.outputs.publish == 'true'
         shell: bash
         env:
-          AQC_RELEASE_TAG: v1.1.0-rc.${{ github.event.workflow_run.head_sha }}
+          AQC_RELEASE_TAG: v2.0.0-beta.${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           python scripts/verify_release_contract.py --github-output
@@ -75,7 +75,7 @@ jobs:
           cat > "$RUNNER_TEMP/core-notes.md" <<'NOTES'
           # AudiobookQC — бесплатный локальный корректор аудиокниг
 
-          **Тестовая версия.** Windows 10/11 x64 и Mac с Apple Silicon (M1–M4).
+          **AudiobookQC 2.0 Beta.** Windows 10/11 x64 и Mac с Apple Silicon (M1–M4).
           Windows: скачайте один AQC-Setup.exe; модель из того же релиза
           устанавливается автоматически с проверкой SHA-256.
           Mac: AudiobookQC-Mac.dmg содержит модели и работает локально.
