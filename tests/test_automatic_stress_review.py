@@ -1,0 +1,109 @@
+"""Zero-cost, offline lexical-stress checks using the father's two input files.
+
+These are timecoded listening prompts, never proof that the narrator placed
+stress incorrectly. No third-party model/license/network required.
+"""
+import math
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import wave
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'src'))
+
+from audiobook_qc.linguistics import (
+    glossary_lines, auto_accented_targets, acoustic_stress_candidates,
+)
+from audiobook_qc.report import generate_report
+from docx import Document
+
+
+def wav(path, amplitude=0.11, seconds=2):
+    samples=[int(amplitude*32767*math.sin(2*math.pi*220*i/16000))
+             for i in range(16000*seconds)]
+    with wave.open(str(path),'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(struct.pack('<'+'h'*len(samples),*samples))
+
+
+class StressReferenceTests(unittest.TestCase):
+    def test_accent_notation_parses_legacy_and_standard_plus_and_unicode(self):
+        forms=glossary_lines('княги́ня\nкняги+ня\nкняг+иня\nли+са\nлиса́\n')
+        self.assertEqual(forms['княгиня']['accent'],1)
+        self.assertEqual(forms['лиса']['accent'],1)
+        self.assertEqual(glossary_lines('ли+са')['лиса']['accent'],0)
+        self.assertIsNone(glossary_lines('Потёмкин')['потемкин']['accent'])
+
+    def test_manuscript_yo_and_acute_are_auto_read_without_user_dictionary(self):
+        entries=auto_accented_targets('Потёмкин открыл тяжёлую дверь. За́мок стоял. Москва ждала.')
+        self.assertEqual(entries['потемкин']['accent'],1)
+        self.assertEqual(entries['тяжелую']['accent'],1)
+        self.assertEqual(entries['замок']['accent'],0)
+        self.assertNotIn('москва',entries)
+
+    def test_conflicting_contexts_are_never_mistaken_for_one_universal_stress(self):
+        self.assertNotIn('замок',auto_accented_targets('За́мок открыт. Замóк не забудь.'))
+        self.assertNotIn('замок',auto_accented_targets('За́мок открыт. Замо́к закрыт.'))
+
+    def test_only_real_sounding_manuscript_homographs_make_timed_review(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'audio.wav'
+            wav(path)
+            words=[{'word':'муки','start':.5,'end':.9},
+                   {'word':'стоит','start':1.2,'end':1.6},
+                   {'word':'выдумка','start':1.7,'end':1.95}]
+            findings=acoustic_stress_candidates(
+                path,0,0,2,words,{},manuscript='Его муки страшны. Он стоит.')
+            self.assertEqual({i['spoken'] for i in findings},{'муки','стоит'})
+            self.assertEqual(len({i['id'] for i in findings}),len(findings))
+            self.assertTrue(all(i['severity']=='review' for i in findings))
+            self.assertTrue(all(i['confidence']=='low' for i in findings))
+            self.assertTrue(all('НЕ установила' in i['reason'] for i in findings))
+            self.assertTrue(all(.5<=i['start']<1.6 for i in findings))
+            self.assertFalse(any(i['spoken']=='выдумка' for i in findings))
+
+    def test_no_phantom_stress_when_audio_is_silent(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'silence.wav'
+            wav(path,amplitude=0.)
+            self.assertEqual(acoustic_stress_candidates(
+                path,0,0,2,[{'word':'замок','start':.2,'end':.7}],{},
+                manuscript='Этот замок закрыт'),[])
+
+    def test_overlap_timestamps_not_duplicated_in_next_chunk(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'audio.wav'
+            wav(path)
+            words=[{'word':'муки','start':.9,'end':1.2}]
+            items=acoustic_stress_candidates(
+                path,0,1.0,2,words,{},manuscript='Его муки',limit=10)
+            self.assertEqual(items,[])
+
+    def test_stress_review_does_not_pollute_narrator_main_word(self):
+        with tempfile.TemporaryDirectory() as td:
+            audio=Path(td)/'audio.wav'
+            wav(audio)
+            issues=acoustic_stress_candidates(
+                audio,0,0,2,[{'word':'мука','start':.5,'end':.9}],{},
+                manuscript='У него была мука')
+            self.assertEqual(len(issues),1)
+            doc_meta={'audio_name':'audio.wav','text_name':'book.docx'}
+            main=Path(td)/'main.docx'
+            extra=Path(td)/'extra.docx'
+            generate_report(main,doc_meta,issues,0,2,scope='essential')
+            generate_report(extra,doc_meta,issues,0,2,scope='full')
+            text_main=' '.join(c.text for t in Document(main).tables
+                               for row in t.rows for c in row.cells)
+            text_extra=' '.join(c.text for t in Document(extra).tables
+                                for row in t.rows for c in row.cells)
+            self.assertNotIn('му́ка',text_main)
+            self.assertIn('му́ка',text_extra)
+
+
+if __name__ == '__main__':
+    unittest.main()
