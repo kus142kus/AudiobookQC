@@ -587,8 +587,12 @@ def add_manual_finding(pid: str, position, spoken: str, expected: str) -> dict:
     if not isinstance(spoken, str) or not isinstance(expected, str):
         raise ValueError('Заполни оба варианта текста')
     spoken, expected = spoken.strip(), expected.strip()
-    if not (1 <= len(spoken) <= 250 and 1 <= len(expected) <= 250):
-        raise ValueError('Укажи короткую фразу в аудио и правильный вариант из книги')
+    # A manually confirmed missing paragraph can be longer than a short
+    # ASR fragment. Never force the narrator to silently clip the original
+    # manuscript before adding a correction; the Word renderer already
+    # moves long passages to its fully preserved appendix.
+    if not (1 <= len(spoken) <= 4000 and 1 <= len(expected) <= 4000):
+        raise ValueError('Укажи услышанный и правильный текст (не более 4000 символов в каждом поле)')
     item = {
         'id': 'manual-' + uuid.uuid4().hex[:16],
         'kind': 'manual', 'severity': 'high', 'confidence': 'human',
