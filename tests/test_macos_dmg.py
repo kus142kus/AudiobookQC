@@ -126,9 +126,47 @@ class DmgRobustnessTests(unittest.TestCase):
                     fake_app(mount)
                     (mount/'Applications').symlink_to('/Applications')
                 return subprocess.CompletedProcess(args, 0, 'OK', '')
-            with patch.object(dmg, 'run_hdiutil', side_effect=runner):
+            with patch.object(dmg, 'run_hdiutil', side_effect=runner), \\
+                 patch.object(dmg, 'verify_mounted_app_runtime') as smoke:
                 dmg.verify_image(image, temp_base=root)
             self.assertEqual(commands, ['verify', 'attach', 'detach'])
+            smoke.assert_called_once()
+
+    def test_mounted_dmg_must_relaunch_gui_and_word_workflow(self):
+        import sys
+        from types import SimpleNamespace
+        calls=[]
+        fake=SimpleNamespace(verify=lambda *args: calls.append(args))
+        with tempfile.TemporaryDirectory() as td, \\
+             patch.dict(sys.modules, {'check_bundle':fake}):
+            root=Path(td)
+            dmg.verify_mounted_app_runtime(root)
+        executable=root/'AudiobookQC.app'/'Contents'/'MacOS'/'AudiobookQC'
+        self.assertEqual(calls, [
+            (executable, '--smoke-gui', 120),
+            (executable, '--self-test', 180),
+            (executable, '--test-project', 240),
+        ])
+
+    def test_mounted_app_failure_blocks_release_and_still_detaches(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            image=root/'untrusted.dmg'
+            udif_file(image)
+            commands=[]
+            def runner(args, **kwargs):
+                commands.append(args[0])
+                if args[0]=='attach':
+                    mount=Path(args[args.index('-mountpoint')+1])
+                    fake_app(mount)
+                    (mount/'Applications').symlink_to('/Applications')
+                return subprocess.CompletedProcess(args,0,'OK','')
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
+                 patch.object(dmg,'verify_mounted_app_runtime',
+                              side_effect=RuntimeError('Mounted GUI did not start')):
+                with self.assertRaisesRegex(RuntimeError,'Mounted GUI did not start'):
+                    dmg.verify_image(image,temp_base=root)
+            self.assertEqual(commands,['verify','attach','detach'])
 
     def test_bad_mounted_contents_detach_and_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
