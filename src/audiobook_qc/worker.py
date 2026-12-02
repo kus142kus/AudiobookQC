@@ -296,9 +296,15 @@ def model_worker(pid: str):
         glossary = {}
         if quality_on and pending:
             from .events import AudioEventDetector
-            from .linguistics import glossary_lines
+            from .linguistics import glossary_lines, auto_accented_targets
             glossary_file = job_dir(pid) / 'inputs' / 'glossary.txt'
             glossary = glossary_lines(glossary_file.read_text(encoding='utf-8') if glossary_file.exists() else '')
+            # The narrator need not maintain a custom stress dictionary:
+            # use explicit accents and ё already present in the manuscript.
+            # Unmarked е is NOT blindly converted to ё.
+            for form, entry in auto_accented_targets(raw_manuscript).items():
+                if form not in glossary or glossary[form].get('accent') is None:
+                    glossary[form] = entry
             job['message'] = 'Загрузка локальной модели звуковых событий…'
             save_job(job)
             detector = AudioEventDetector()
@@ -368,7 +374,8 @@ def model_worker(pid: str):
                         if quality_on:
                             from .linguistics import acoustic_stress_candidates, intonation_candidates
                             acoustic.extend(detector.inspect(temp_file, decode_start, pos, finish))
-                            acoustic.extend(acoustic_stress_candidates(temp_file, decode_start, pos, finish, words, glossary))
+                            acoustic.extend(acoustic_stress_candidates(temp_file, decode_start, pos, finish,
+                                                                       words, glossary, manuscript=raw_manuscript))
                             acoustic.extend(intonation_candidates(temp_file, decode_start, pos, finish, words, raw_manuscript))
                     chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic}
                     write_json(chunk_path, chunk_data)
