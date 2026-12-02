@@ -13,6 +13,7 @@ from docx import Document
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from audiobook_qc.report import generate_report
+from audiobook_qc.dual_engine import omission_supported, classify_independent
 
 
 def doc_text(path):
@@ -81,6 +82,16 @@ class FinalEditorialContract(unittest.TestCase):
             text=doc_text(path)
             self.assertIn('00:00:10',text)
             self.assertIn('не',text)
+
+    def test_no_false_full_omission_when_gigaam_heard_middle(self):
+        issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
+                        before_anchor='в одной старой комнате',
+                        after_anchor='он снова заплакал')
+        plausible='в одной старой комнате это важная часть он снова заплакал'
+        self.assertFalse(omission_supported(issue,plausible))
+        self.assertFalse(classify_independent(issue,plausible).get('dual_confirmed'))
+        self.assertTrue(omission_supported(issue,
+                        'в одной старой комнате он снова заплакал'))
 
     def test_unknown_scope_is_not_silently_accepted(self):
         with tempfile.TemporaryDirectory() as d:
