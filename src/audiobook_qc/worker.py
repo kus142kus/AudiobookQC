@@ -70,10 +70,14 @@ def save_job(job: dict) -> None:
 
 
 def write_json(path: Path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    # The worker thread and GUI may both save reviews/checkpoints while the
+    # narrator is listening. Serialize the whole temporary-write + replace
+    # operation: a shared .tmp path must never be written by two threads.
+    with STATE_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
 
 
 def read_json(path: Path, default=None):
