@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 import hashlib
 import re
 
-TOKEN_RE = re.compile(r"[^\W_]+(?:[-’'][^\W_]+)*", re.UNICODE)
+TOKEN_RE = re.compile(r"[^\W_]+(?:\u0301[^\W_]*)*(?:[-’'][^\W_]+(?:\u0301[^\W_]*)*)*", re.UNICODE)
 IMPORTANT_SHORT = {"не", "ни", "нет", "без", "но", "или", "и", "а", "до", "после"}
 # Deliberately small and exact, so we do not match innocent word fragments.
 OBSCENITIES = {"блядь", "блять", "нахуй", "пиздец", "ебать", "ёбать", "хуй", "сука"}
@@ -17,7 +17,7 @@ OBSCENITIES = {"блядь", "блять", "нахуй", "пиздец", "еба
 
 
 def normalize(s: str) -> str:
-    return s.casefold().replace("ё", "е").replace("’", "'")
+    return s.casefold().replace("ё", "е").replace("\u0301", "").replace("’", "'")
 
 
 def tokenize(text: str) -> list[str]:
