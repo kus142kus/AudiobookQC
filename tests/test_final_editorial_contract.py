@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from audiobook_qc.report import generate_report
 from audiobook_qc.dual_engine import omission_supported, classify_independent
+from audiobook_qc.analysis import compare
 
 
 def doc_text(path):
@@ -114,6 +115,23 @@ class FinalEditorialContract(unittest.TestCase):
                 self.assertIn(full_heard,cells,
                               'Recognized spoken words silently truncated from '+scope)
                 self.assertIn('00:03:03',doc_text(path))
+
+    def test_alignment_preserves_all_35_words_of_large_actionable_omission(self):
+        # The old alignment kept only the first 30 tokens of a confirmed
+        # 35-word omission. Word cannot repair a passage whose tail is missing.
+        prefix=[f'начало{i}' for i in range(12)]
+        missing=[f'пропуск{i}' for i in range(35)]
+        suffix=[f'конец{i}' for i in range(12)]
+        book=prefix+missing+suffix
+        heard=prefix+suffix
+        words=[{'word':w,'start':float(i),'end':float(i)+.25}
+               for i,w in enumerate(heard)]
+        problems,_,alignment=compare(book,words,part_start=0,part_end=30,
+                                     total_duration=30,is_final_part=True)
+        omissions=[x for x in problems if x.get('kind')=='omission']
+        self.assertTrue(omissions,'The 35-word omission was not detected')
+        self.assertEqual(omissions[0]['expected'],' '.join(missing))
+        self.assertIn('пропуск34',omissions[0]['expected'])
 
     def test_no_false_full_omission_when_gigaam_heard_middle(self):
         issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
