@@ -87,6 +87,34 @@ class FinalEditorialContract(unittest.TestCase):
             self.assertIn('00:00:10',text)
             self.assertIn('не',text)
 
+    def test_long_omission_retains_exact_complete_correct_words_in_both_word_reports(self):
+        # Father's purpose is to RE-RECORD the mistake. Previous Word renderer
+        # truncated expected/spoken after 155 characters, losing the correction.
+        full_expected = ('В тот вечер путешественники решили вернуться к старому '
+                         'мосту, чтобы проверить, насколько далеко ушла вода, '
+                         'и предупредить всех жителей, что дорога через реку '
+                         'станет опасной после сильного ночного дождя.')
+        full_heard = ('В тот вечер путешественники решили вернуться к старому '
+                      'мосту и предупредить жителей о том, что дорога останется '
+                      'открытой для всех после сильного ночного дождя.')
+        self.assertGreater(len(full_expected), 155)
+        self.assertGreater(len(full_heard), 155)
+        problem = self.item('long-speech','replacement',full_expected,full_heard,183)
+        project = {'audio_name':'озвучка.mp3','text_name':'книга.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            for scope in ('essential','full'):
+                path = Path(d)/(scope+'.docx')
+                generate_report(path,project,[problem],0,600,scope=scope)
+                doc=Document(path)
+                cells=[cell.text for table in doc.tables
+                       for row in table.rows for cell in row.cells]
+                self.assertIn(full_expected,cells,
+                              'Correct source words silently truncated from '+scope)
+                self.assertIn(full_heard,cells,
+                              'Recognized spoken words silently truncated from '+scope)
+                self.assertIn('00:03:03',doc_text(path))
+
     def test_no_false_full_omission_when_gigaam_heard_middle(self):
         issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
                         before_anchor='в одной старой комнате',
