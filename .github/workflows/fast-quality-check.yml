@@ -30,7 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        # macOS 15 ARM64 GitHub runners repeatedly expire in queue.
+        # Validate on the alternative Apple Silicon macOS 26 image;
+        # release enforces a macOS 15 minimum deployment target.
+        os: [ubuntu-24.04, windows-2022, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -73,6 +76,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_regressions.py' -v
           python -m unittest discover -s tests -p 'test_evaluation.py' -v
           python -m unittest discover -s tests -p 'test_editorial_benchmark.py' -v
+          python -m unittest discover -s tests -p 'test_frozen_flow_test.py' -v
+          python -m unittest discover -s tests -p 'test_mac_m4_bundle_contract.py' -v
           python -m unittest discover -s tests -p 'test_automatic_stress_review.py' -v
           python -m unittest discover -s tests -p 'test_release_version_single_source.py' -v
           python -m unittest discover -s tests -p 'test_release_integrity.py' -v
