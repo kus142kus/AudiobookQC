@@ -60,6 +60,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_release_draft_api.py' -v
           python -m unittest discover -s tests -p 'test_2_0_beta_release.py' -v
           python -m unittest discover -s tests -p 'test_frozen_multiprocessing_tracker.py' -v
+          python -m unittest discover -s tests -p 'test_dual_engine.py' -v
+          python -m unittest discover -s tests -p 'test_final_editorial_contract.py' -v
           python -m unittest discover -s tests -p 'test_release_version_single_source.py' -v
           python -m unittest discover -s tests -p 'test_release_integrity.py' -v
           AQC_RELEASE_TAG=v1.1.0-rc.$(printf 'a%.0s' {1..40}) python scripts/verify_release_contract.py
