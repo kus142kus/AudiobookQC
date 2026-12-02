@@ -4,10 +4,15 @@ This does not claim GigaAM v4 integration or a benchmarked error recall.
 """
 import re
 from pathlib import Path
+import sys
 import unittest
-from audiobook_qc import __version__
 
 ROOT=Path(__file__).resolve().parents[1]
+# This test must work in the full native build where PYTHONPATH is NOT set.
+# All of the core build matrix (Mac, Windows, Linux) was blocked by the
+# previous top-level import before the frozen app could be created.
+sys.path.insert(0,str(ROOT/'src'))
+from audiobook_qc import __version__
 def read(path):
     return (ROOT/path).read_text('utf-8')
 
