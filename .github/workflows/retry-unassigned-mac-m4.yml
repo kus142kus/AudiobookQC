@@ -1,0 +1,62 @@
+# Only recover GitHub infrastructure cancellations BEFORE any Mac code runs.
+# Never replay a real failed Mac test, never mix source revisions, and keep a
+# strict retry budget. Windows binaries/artifacts from the successful job stay
+# unchanged; a successful rerun can then trigger the normal release publisher.
+name: Recover Mac M4 job cancelled in GitHub runner queue
+
+on:
+  workflow_run:
+    workflows: ['Audiobook QC 1.0 RC - offline release assets']
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  retry-unassigned-arm64:
+    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retry only unassigned Mac ARM64 job; never mask application failures
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            if (run.event !== 'push') {
+              core.info('Not an automatic main push; no automatic retry.');
+              return;
+            }
+            const attempt = Number(run.run_attempt || 1);
+            if (attempt >= 4) {
+              core.warning('Mac ARM64 runner acquisition failed four times; stopping automatic retries.');
+              return;
+            }
+            const {owner, repo} = context.repo;
+            const main = (await github.rest.repos.getCommit({owner, repo, ref: 'main'})).data.sha;
+            if (main !== run.head_sha) {
+              core.info('A newer source commit exists; never rerun a stale release build.');
+              return;
+            }
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner, repo, run_id: run.id, filter: 'all', per_page: 100
+            });
+            const windowsOkay = jobs.some(j => j.name === 'Offline Windows-x64' &&
+                                                j.conclusion === 'success');
+            const mac = jobs.filter(j => j.name === 'Offline Mac-Apple-Silicon')
+                            .sort((a,b) => a.id-b.id).at(-1);
+            if (!windowsOkay) {
+              core.info('Windows did not pass; a Mac retry cannot hide the failed core release.');
+              return;
+            }
+            if (!mac || mac.conclusion !== 'cancelled' || mac.runner_name ||
+                (mac.steps || []).length !== 0) {
+              core.info('No cancelled-before-start Mac job. Never retry a real Mac test failure.');
+              return;
+            }
+            core.info('Retrying ONLY Mac ARM64 queue cancellation: job '+mac.id+
+                      ', attempt '+(attempt+1)+'/4');
+            await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun', {
+              owner, repo, job_id: mac.id
+            });
