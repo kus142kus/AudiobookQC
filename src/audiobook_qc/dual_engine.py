@@ -263,7 +263,9 @@ def classify_independent(issue: dict, second_text: str) -> dict:
     out = dict(issue)
     if out.get('kind') not in ('replacement', 'omission', 'extra', 'repeat'):
         return out
-    out.update({'rechecked': True, 'dual_checked': True,
+    # A previous verification may have confirmed this candidate. Never
+    # inherit stale proof when a fresh decoder run no longer supports it.
+    out.update({'rechecked': True, 'dual_checked': True, 'dual_confirmed': False,
                 'verifier': 'GigaAM v3 E2E CTC', 'confidence': 'low'})
     expected, spoken = issue.get('expected', ''), issue.get('spoken', '')
     if issue['kind'] == 'repeat':
