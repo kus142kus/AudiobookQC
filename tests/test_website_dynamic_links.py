@@ -27,6 +27,23 @@ class WebsiteDownloadTests(unittest.TestCase):
         self.assertIn("fallback",js)
         self.assertNotIn("const tag='v1.0.0-rc.2-m4.1'",js)
 
+    def test_no_javascript_and_api_outage_use_existing_v2_binaries(self):
+        # The father may open the download page with JavaScript blocked or
+        # GitHub's API rate-limited. Never silently serve the obsolete RC2.
+        verified='v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b'
+        html=PAGE.read_text(encoding='utf-8')
+        script=self.script()
+        for platform,filename in (('mac','AudiobookQC-Mac.dmg'),
+                                  ('windows','AQC-Setup.exe')):
+            self.assertIn('id="'+platform+'" href="https://github.com/'
+                          'kus142kus/AudiobookQC/releases/download/'+verified+
+                          '/'+filename+'"',html)
+            self.assertIn(platform+":'"+verified+"'",script)
+        # Platform-specific discovery is retained: macOS Intel/Linux preview
+        # cannot accidentally consume an ARM64 DMG from the same beta.
+        self.assertIn("intel:'v1.0.0-rc.2-m4.1'",script)
+        self.assertIn("releases.find(r=>compatible(r,id))",script)
+
     @unittest.skipUnless(shutil.which('node'),'JavaScript runtime not installed')
     def test_javascript_syntax_and_partial_release_selection(self):
         js=self.script()
