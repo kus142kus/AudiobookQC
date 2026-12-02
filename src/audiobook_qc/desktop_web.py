@@ -106,8 +106,9 @@ class Bridge:
                 if (issue.get('project_variant_allowed')
                         or reviews.get(issue.get("id")) == "false"):
                     continue
-                if issue.get('boundary_candidate') or issue.get('alignment_failure'):
-                    pass  # Never hide a boundary gap or an unverified audio/text segment.
+                if (issue.get('boundary_candidate') or issue.get('alignment_failure')
+                        or issue.get('long_discrepancy')):
+                    pass  # Serious gaps remain listening tasks, not proven errors.
                 elif effective_severity(issue) != "high":
                     continue
                 elif (job.get("report_policy") == "dual-gigaam"
@@ -122,6 +123,7 @@ class Bridge:
                              "context": issue.get('book_context',''),
                              "boundary": bool(issue.get('boundary_candidate')),
                              "alignment_incomplete": bool(issue.get('alignment_failure')),
+                             "large_gap": bool(issue.get('long_discrepancy')),
                              "verification_skip": issue.get('verification_skip',''),
                              "review": reviews.get(issue["id"], "todo"),
                              "confirmed": bool(issue.get("dual_confirmed"))})
