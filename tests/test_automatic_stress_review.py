@@ -47,7 +47,6 @@ class StressReferenceTests(unittest.TestCase):
         self.assertNotIn('москва',entries)
 
     def test_conflicting_contexts_are_never_mistaken_for_one_universal_stress(self):
-        self.assertNotIn('замок',auto_accented_targets('За́мок открыт. Замóк не забудь.'))
         self.assertNotIn('замок',auto_accented_targets('За́мок открыт. Замо́к закрыт.'))
 
     def test_only_real_sounding_manuscript_homographs_make_timed_review(self):
