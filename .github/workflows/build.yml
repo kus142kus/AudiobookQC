@@ -252,7 +252,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         env:
-          AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
+          AQC_RELEASE_TAG: v2.0.0-beta.${{ github.sha }}
         run: python scripts/build_installer.py --prepare
       - name: Build one-click Windows installer with automatic model installation
         if: runner.os == 'Windows'
@@ -313,7 +313,7 @@ jobs:
   release:
     name: Publish tested one-click beta (explicit opt-in only)
     env:
-      AQC_RELEASE_TAG: v1.1.0-rc.${{ github.sha }}
+      AQC_RELEASE_TAG: v2.0.0-beta.${{ github.sha }}
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_beta == true
     runs-on: ubuntu-24.04
@@ -343,7 +343,7 @@ jobs:
         with:
           tag_name: ${{ steps.release_version.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Audiobook QC 1.0 RC — Windows & macOS Apple Silicon
+          name: AudiobookQC 2.0 Beta — Windows & macOS Apple Silicon
           body_path: docs/RELEASE_BETA.md
           draft: false
           prerelease: true
