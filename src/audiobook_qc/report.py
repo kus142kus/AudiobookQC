@@ -314,6 +314,13 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         _p(d, f'Проверены, но не получили независимого подтверждения: {metadata["dual_unconfirmed"]}. '
            'Результаты доступны для прослушивания в приложении.',
            size=8.3, color='amber_text', after=3)
+    if metadata.get('alignment_failures'):
+        _p(d, 'ВАЖНО: проверка неполная. В ' +
+           str(metadata['alignment_failures']) +
+           ' участке(ах) речь не распознана либо рукопись не удалось '
+           'надёжно сопоставить с записью. Отсутствие других замечаний '
+           'НЕ означает, что ошибок нет. Прослушайте указанные таймкоды.',
+           size=9.0, color='amber_text', bold=True, before=5, after=6)
 
     section_no = 1
     long_readings = []
@@ -483,7 +490,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
     for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
         if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
             continue
-        if (item.get('boundary_candidate') or
+        if (item.get('boundary_candidate') or item.get('alignment_failure') or
             (item.get('kind') == 'replacement' and
              close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
              item.get('dual_checked')) or
@@ -534,11 +541,16 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         # warnings remain visible even without independent confirmation.
         rows = [item for item in rows if not _editorial_variant(item)]
         boundaries = [item for item in needs_listening if item.get('boundary_candidate')]
+        # A part with no recognized speech or unreliable manuscript alignment
+        # MUST be visible in the father's concise Word. It is not a proven
+        # misreading; it is a serious blind spot in the verification.
+        unaligned = [item for item in needs_listening if
+                     item.get('alignment_failure') and not item.get('boundary_candidate')]
         critical = [item for item in needs_listening
-                    if not item.get('boundary_candidate')
+                    if not item.get('boundary_candidate') and not item.get('alignment_failure')
                     and _listening_priority(item) >= 390]
         critical.sort(key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
-        needs_listening = boundaries + critical[:8]
+        needs_listening = boundaries + unaligned + critical[:8]
         advisory = []
     path.parent.mkdir(parents=True, exist_ok=True)
     label = 'Вся запись' if final else f'Часть · {fmt_time(start)}–{fmt_time(end)}'
@@ -556,6 +568,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         'dual_unconfirmed': sum(bool(i.get('kind') in READING_KINDS and i.get('dual_checked')
                                       and not i.get('dual_confirmed')) for i in issues),
         'uncertain': sum(i.get('kind') == 'uncertain' for i in issues),
+        'alignment_failures': sum(bool(i.get('alignment_failure')) for i in issues),
     }, advisory=advisory, needs_listening=needs_listening,
         all_review_details=(scope == 'full'))
     tmp = path.with_suffix('.pending.docx')
