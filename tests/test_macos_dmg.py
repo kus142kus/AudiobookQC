@@ -132,21 +132,38 @@ class DmgRobustnessTests(unittest.TestCase):
             self.assertEqual(commands, ['verify', 'attach', 'detach'])
             smoke.assert_called_once()
 
-    def test_mounted_dmg_must_relaunch_gui_and_word_workflow(self):
+    def test_mounted_dmg_installs_to_writable_location_before_launch(self):
         import sys
         from types import SimpleNamespace
         calls=[]
-        fake=SimpleNamespace(verify=lambda *args: calls.append(args))
-        with tempfile.TemporaryDirectory() as td, \
-             patch.dict(sys.modules, {'check_bundle':fake}):
+        def record(executable, flag, timeout):
+            # A bundled executable must be on a copied writable app path,
+            # NEVER directly inside the read-only mounted DMG.
+            self.assertTrue(executable.is_file())
+            self.assertIn('Applications', executable.parts)
+            self.assertIn('aqc-installed-from-dmg-', str(executable))
+            calls.append((flag, timeout))
+        fake=SimpleNamespace(verify=record)
+        with (tempfile.TemporaryDirectory() as td,
+              patch.dict(sys.modules, {'check_bundle':fake})):
             root=Path(td)
+            fake_app(root)
             dmg.verify_mounted_app_runtime(root)
-        executable=root/'AudiobookQC.app'/'Contents'/'MacOS'/'AudiobookQC'
         self.assertEqual(calls, [
-            (executable, '--smoke-gui', 120),
-            (executable, '--self-test', 180),
-            (executable, '--test-project', 240),
+            ('--smoke-gui', 120),
+            ('--self-test', 180),
+            ('--test-project', 240),
         ])
+
+    def test_failed_install_copy_cannot_pass_release(self):
+        import sys
+        from types import SimpleNamespace
+        with (tempfile.TemporaryDirectory() as td,
+              patch.dict(sys.modules, {'check_bundle':SimpleNamespace(verify=lambda *a: None)}),
+              patch.object(dmg.shutil, 'copytree', side_effect=OSError('DMG copying failed'))):
+            fake_app(Path(td))
+            with self.assertRaisesRegex(OSError, 'DMG copying failed'):
+                dmg.verify_mounted_app_runtime(Path(td))
 
     def test_mounted_app_failure_blocks_release_and_still_detaches(self):
         with tempfile.TemporaryDirectory() as td:

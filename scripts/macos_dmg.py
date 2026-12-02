@@ -101,21 +101,36 @@ def verify_layout(mount: Path) -> None:
 
 
 def verify_mounted_app_runtime(mount: Path) -> None:
-    """Smoke the exact executable a user receives INSIDE the mounted DMG.
+    """Install from the mounted DMG and test the exact copied application.
 
-    The native bundle is already checked with real Whisper/GigaAM/YAMNet before
-    packaging. Here we recheck native GUI, bundled Word templates and private
-    DOCX+MP3-to-Word workflow after hdiutil has written the release image.
-    This must stay a hard release gate: moving an .app into a DMG can change
-    resource paths and break an otherwise valid built .app.
+    The father does NOT run the app from a read-only disk image: Finder copies
+    it to /Applications first. On macOS 26, launching the binary directly on
+    the read-only DMG reached AQC_GUI_SMOKE_OK but hung during Py_FinalizeEx,
+    with a WebKit-owned Python thread still active. The build-dir app exited
+    normally. Do not ignore that timeout or declare an in-app hang a success.
+    Instead reproduce the user's normal installation to a writable
+    Applications-like location and insist that the process fully exits.
+
+    Source image integrity and read-only mount are already verified. Full
+    Whisper/GigaAM/YAMNet inference in the frozen .app ran before packaging.
     """
     from check_bundle import verify as check_frozen_app
-    executable = mount / "AudiobookQC.app" / "Contents" / "MacOS" / "AudiobookQC"
-    for flag, timeout in (("--smoke-gui", 120), ("--self-test", 180),
-                          ("--test-project", 240)):
-        print(f"AQC_MOUNTED_DMG_PROBE_START {flag}", flush=True)
-        check_frozen_app(executable, flag, timeout)
-    print("AUDIOBOOK_QC_MOUNTED_DMG_APP_OK", flush=True)
+    source = mount / "AudiobookQC.app"
+    with tempfile.TemporaryDirectory(prefix="aqc-installed-from-dmg-") as dirname:
+        installed = Path(dirname) / "Applications" / "AudiobookQC.app"
+        installed.parent.mkdir(parents=True, exist_ok=True)
+        # Preserve internal macOS .framework symlinks, metadata and executable
+        # modes just as a Finder drag-to-Applications installation does.
+        shutil.copytree(source, installed, symlinks=True, copy_function=shutil.copy2)
+        executable = installed / "Contents" / "MacOS" / "AudiobookQC"
+        if not executable.is_file():
+            raise DiskImageError("The DMG app could not be installed as a runnable copy")
+        print("AQC_DMG_APP_COPIED_FOR_INSTALL_TEST", flush=True)
+        for flag, timeout in (("--smoke-gui", 120), ("--self-test", 180),
+                              ("--test-project", 240)):
+            print(f"AQC_INSTALLED_DMG_PROBE_START {flag}", flush=True)
+            check_frozen_app(executable, flag, timeout)
+    print("AUDIOBOOK_QC_DMG_INSTALLED_APP_OK", flush=True)
 
 
 
