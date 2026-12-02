@@ -487,6 +487,13 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                     or item.get('id') in included_ids
                     or item.get('id') in pending_ids):
                 continue
+            # Pure spelling/formatting equivalence (hyphenation, punctuation,
+            # ё/е) is not something the narrator can fix by rerecording.
+            # Preserve it in the source JSON, not in either Word document.
+            if (item.get('kind') == 'replacement' and
+                    low_value_difference(item.get('spoken', ''),
+                                         item.get('expected', ''))):
+                continue
             if (item.get('kind') in READING_KINDS or item.get('kind') == 'uncertain'):
                 entry = item.copy()
                 entry['review'] = reviews.get(item.get('id'), 'todo')
