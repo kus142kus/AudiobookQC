@@ -16,6 +16,10 @@ class NumericReleaseContract(unittest.TestCase):
         self.assertEqual(obj['on']['issues']['types'],['opened'])
         self.assertIn("AQC_publish_verified_bca78adf_Mac_release",
                       obj['jobs']['publish-tested-binaries']['if'])
+        self.assertEqual(obj['on']['workflow_run']['workflows'],
+                         ['pages build and deployment'])
+        self.assertIn("github.event.workflow_run.conclusion == 'success'",
+                      obj['jobs']['publish-tested-binaries']['if'])
         self.assertIn("github.event_name == 'issues'",
                       obj['jobs']['publish-tested-binaries']['if'])
         self.assertEqual(obj['permissions']['contents'],'write')
@@ -39,6 +43,9 @@ class NumericReleaseContract(unittest.TestCase):
         self.assertEqual(len(downloads),1)
         self.assertEqual(downloads[0]['with']['run-id'],'46915512553')
         self.assertEqual(downloads[0]['with']['pattern'],'AQC-*')
+        self.assertEqual(downloads[0]['if'],"steps.need.outputs.publish == 'true'")
+        self.assertIn("VERIFIED_RELEASE_ALREADY_PUBLIC",steps)
+        self.assertIn('draft=$(gh api',steps)
 
     def test_future_publishers_carry_draft_id_across_jobs(self):
         core=(W/'publish-core.yml').read_text(encoding='utf-8')

@@ -15,6 +15,12 @@ on:
   # The title gate makes unrelated issues inert.
   issues:
     types: [opened]
+  # Pages is the only workflow reliably running after GitHub-app merges.
+  # Recover after a successful default-branch Pages deployment as a third
+  # narrowly scoped trigger; skip asset transfer once release is public.
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
 
 permissions:
   contents: write
@@ -26,7 +32,10 @@ concurrency:
 
 jobs:
   publish-tested-binaries:
-    if: github.event_name == 'push' || (github.event_name == 'issues' && github.event.issue.title == 'AQC_publish_verified_bca78adf_Mac_release')
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'issues' && github.event.issue.title == 'AQC_publish_verified_bca78adf_Mac_release') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -39,7 +48,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Skip if the exact verified release is already public
+        id: need
+        shell: bash
+        run: |
+          set -euo pipefail
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)
+          if [ "$draft" = true ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "VERIFIED_RELEASE_STILL_DRAFT"
+          elif [ "$draft" = false ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "VERIFIED_RELEASE_ALREADY_PUBLIC"
+          else
+            echo "::error::Cannot validate GitHub draft status"
+            exit 1
+          fi
       - name: Verify tested commit, successful Mac/Windows builders and draft ID
+        if: steps.need.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -51,6 +77,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .prerelease)" = true
           echo "RECOVERY_TESTED_SOURCE_AND_DRAFT_ID_VERIFIED"
       - name: Download original validated files from successful build only
+        if: steps.need.outputs.publish == 'true'
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -59,6 +86,7 @@ jobs:
           merge-multiple: true
           path: release
       - name: Verify exact original SHA-256 files and release size limits
+        if: steps.need.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -71,6 +99,7 @@ jobs:
           done
           echo 'RECOVERY_ORIGINAL_BINARY_CHECKSUMS_VERIFIED'
       - name: Resume verified numeric draft upload then publish atomically
+        if: steps.need.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
