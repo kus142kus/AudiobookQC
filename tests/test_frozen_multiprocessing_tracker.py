@@ -8,6 +8,9 @@ Such a green check is unsafe, because a real audiobook may spawn more helpers.
 from pathlib import Path
 import ast
 import unittest
+from unittest.mock import patch
+
+from scripts import check_bundle
 
 from scripts.check_bundle import assert_no_frozen_child_failures
 
@@ -62,6 +65,40 @@ class FrozenMultiprocessingRegression(unittest.TestCase):
             "[ctranslate2] Tip: experimental MPS backend is available",
         ):
             assert_no_frozen_child_failures(message)
+
+
+class FrozenGuiProbeRegression(unittest.TestCase):
+    def test_windows_uses_file_backed_probe_instead_of_captured_pipes(self):
+        source = (ROOT / 'scripts' / 'check_bundle.py').read_text(encoding='utf-8')
+        self.assertIn('stdout=output, stderr=subprocess.STDOUT', source)
+        self.assertNotIn('def _verify_windows_unchanged', source)
+        self.assertNotIn('capture_output=True, timeout=timeout', source)
+        self.assertIn('taskkill', source)
+
+    def test_windows_cold_start_retries_once_only_before_python_entry(self):
+        with patch.object(check_bundle.sys, 'platform', 'win32'):
+            with patch.object(check_bundle, '_one_attempt', side_effect=[
+                (None, True, ''),
+                (0, False, 'AQC_PYTHON_BOOTSTRAP'),
+            ]) as probe:
+                check_bundle.verify(ROOT / 'run.py', '--smoke-gui', 120)
+                self.assertEqual(probe.call_count, 2)
+                self.assertEqual(probe.call_args_list[1].args[2], 180)
+
+    def test_windows_in_app_hang_never_retries_or_passes(self):
+        with patch.object(check_bundle.sys, 'platform', 'win32'):
+            with patch.object(check_bundle, '_one_attempt', return_value=(
+                None, True, 'AQC_GUI_IMPORT_OK',
+            )) as probe:
+                with self.assertRaisesRegex(RuntimeError, 'exceeded'):
+                    check_bundle.verify(ROOT / 'run.py', '--smoke-gui', 120)
+                self.assertEqual(probe.call_count, 1)
+
+    def test_frozen_bootstrap_progress_precedes_gui_import(self):
+        source = (ROOT / 'run.py').read_text(encoding='utf-8')
+        self.assertLess(source.index('AQC_PYTHON_BOOTSTRAP'),
+                        source.index('AQC_GUI_IMPORT_START'))
+        self.assertIn('AQC_GUI_SMOKE_OK', source)
 
 
 if __name__ == '__main__':
