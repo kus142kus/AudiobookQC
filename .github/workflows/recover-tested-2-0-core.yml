@@ -1,0 +1,80 @@
+# One-time recovery of fully tested 2.0 Mac M4 and Windows release assets.
+# Build #46915512553 passed both platforms, but GitHub hid freshly-created
+# draft #466608049 from list/tag lookup. Resume by numeric ID (not recreation).
+# Run once when this workflow file is added on main. Future versions use
+# publish-core.yml numeric-ID propagation and do not need recovery.
+name: Recover tested AudiobookQC 2.0 Mac M4 and Windows download
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/recover-tested-2-0-core.yml'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: audiobookqc-release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish-tested-binaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: bca78adf90c12b6b003d8d626410d52a782b571d
+      CORE_RUN: '46915512553'
+      RELEASE_ID: '466608049'
+      TAG: v2.0.0-beta.bca78adf90c12b6b003d8d626410d52a782b571d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify tested commit, successful Mac/Windows builders and draft ID
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CORE_RUN" --jq .head_sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CORE_RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)" = "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .target_commitish)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .prerelease)" = true
+          echo "RECOVERY_TESTED_SOURCE_AND_DRAFT_ID_VERIFIED"
+      - name: Download original validated files from successful build only
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46915512553
+          pattern: AQC-*
+          merge-multiple: true
+          path: release
+      - name: Verify exact original SHA-256 files and release size limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/check_release_assets.py --verify \
+            release/AQC-Setup.exe release/AQC-Model.zip release/AudiobookQC-Mac.dmg
+          for name in AQC-Setup.exe AQC-Model.zip AudiobookQC-Mac.dmg; do
+            test -s "release/$name"
+            test -s "release/$name.sha256"
+            test "$(stat -c '%s' "release/$name")" -lt 2147483648
+          done
+          echo 'RECOVERY_ORIGINAL_BINARY_CHECKSUMS_VERIFIED'
+      - name: Resume verified numeric draft upload then publish atomically
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in AQC-Model.zip AQC-Model.zip.sha256 \
+                      AQC-Setup.exe AQC-Setup.exe.sha256 \
+                      AudiobookQC-Mac.dmg AudiobookQC-Mac.dmg.sha256; do
+            python scripts/release_draft_api.py upload --tag "$TAG" --sha "$SOURCE_SHA" \
+              --release-id "$RELEASE_ID" --file "release/$file"
+          done
+          python scripts/release_draft_api.py publish --tag "$TAG" --sha "$SOURCE_SHA" \
+            --release-id "$RELEASE_ID" --local release
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .html_url
+          echo 'RECOVERED_PUBLIC_TESTED_MAC_AND_WINDOWS_RELEASE_OK'
