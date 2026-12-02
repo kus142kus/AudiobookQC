@@ -11,6 +11,7 @@ on:
       - '.github/workflows/publish-all-platforms.yml'
       - '.github/workflows/publish-core.yml'
       - '.github/workflows/recover-ready-release.yml'
+      - '.github/workflows/recover-tested-2-0-core.yml'
       - 'scripts/**'
       - 'docs/**'
   workflow_dispatch:
@@ -47,7 +48,7 @@ jobs:
       - name: Install only pure regression-test dependencies
         run: python -m pip install 'python-docx>=1.2,<2' 'PyYAML>=6,<7' 'numpy>=1.24,<3' 'imageio-ffmpeg>=0.5,<1'
       - name: Static syntax check
-        run: python -m compileall -q src tests
+        run: python -m compileall -q src tests scripts
       - name: Run 2.0 release test with native CI import environment
         # The full binary build executes tests without PYTHONPATH. A previous
         # fast check masked this and all native platforms failed at import.
