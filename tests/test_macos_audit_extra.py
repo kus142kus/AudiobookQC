@@ -39,9 +39,42 @@ class MacBundleAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             app=self.create_app(Path(td))
             def fake_run(args, **kwargs):
-                if args[0]=='file': return SimpleNamespace(stdout='Mach-O executable arm64')
-                return SimpleNamespace(stdout='arm64\n')
+                if args[0]=='file':
+                    return SimpleNamespace(stdout='Mach-O executable arm64')
+                if args[0]=='lipo':
+                    return SimpleNamespace(stdout='arm64\n')
+                if args[0]=='otool':
+                    return SimpleNamespace(stdout=(
+                        'Load command 1\n'
+                        '          cmd LC_BUILD_VERSION\n'
+                        '      cmdsize 32\n'
+                        '     platform 1\n'
+                        '        minos 13.0\n'
+                        '          sdk 26.0\n'))
+                raise AssertionError('Unexpected command ' + repr(args))
             with patch('macos_bundle_audit.subprocess.run',side_effect=fake_run):
                 audit(app)
+
+
+    def test_macos26_only_binary_must_fail_compatibility_gate(self):
+        with tempfile.TemporaryDirectory() as td:
+            app=self.create_app(Path(td))
+            def fake_run(args, **kwargs):
+                if args[0]=='file':
+                    return SimpleNamespace(stdout='Mach-O executable arm64')
+                if args[0]=='lipo':
+                    return SimpleNamespace(stdout='arm64\n')
+                if args[0]=='otool':
+                    return SimpleNamespace(stdout=(
+                        'Load command 1\n'
+                        '          cmd LC_BUILD_VERSION\n'
+                        '      cmdsize 32\n'
+                        '     platform 1\n'
+                        '        minos 26.0\n'
+                        '          sdk 26.0\n'))
+                raise AssertionError('Unexpected command ' + repr(args))
+            with patch('macos_bundle_audit.subprocess.run',side_effect=fake_run):
+                with self.assertRaisesRegex(RuntimeError,'Mac M4 compatibility failure'):
+                    audit(app)
 
 if __name__ == '__main__': unittest.main()
