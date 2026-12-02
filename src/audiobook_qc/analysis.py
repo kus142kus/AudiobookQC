@@ -483,8 +483,13 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
         issues.append({
             "kind":kind,"severity":sev,"confidence":"medium" if sev == "high" else "low",
             "start":round(float(t_start),2), "end":round(float(t_end),2),
-            "spoken":" ".join(new[:30]) or "—",
-            "expected":" ".join(old[:30]) or "—",
+            # Keep ALL words of an actionable (<=45-token) reading mistake.
+            # Previously 30-token clipping silently lost the last words of
+            # longer omissions even though the full manuscript excerpt was
+            # available. For huge >45-token alignment failures keep a bounded
+            # preview: those are uncertain spans, not proven corrections.
+            "spoken":" ".join(new if max(len(old),len(new)) <= 45 else new[:30]) or "—",
+            "expected":" ".join(old if max(len(old),len(new)) <= 45 else old[:30]) or "—",
             # Context anchors enable an *independent* ASR model to check an
             # omitted passage instead of relying only on Whisper silence.
             "before_anchor":" ".join(book_tokens[max(0,start+i1-4):start+i1]),
