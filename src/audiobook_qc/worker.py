@@ -70,10 +70,14 @@ def save_job(job: dict) -> None:
 
 
 def write_json(path: Path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    # The worker thread and GUI may both save reviews/checkpoints while the
+    # narrator is listening. Serialize the whole temporary-write + replace
+    # operation: a shared .tmp path must never be written by two threads.
+    with STATE_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
 
 
 def read_json(path: Path, default=None):
@@ -587,8 +591,12 @@ def add_manual_finding(pid: str, position, spoken: str, expected: str) -> dict:
     if not isinstance(spoken, str) or not isinstance(expected, str):
         raise ValueError('Заполни оба варианта текста')
     spoken, expected = spoken.strip(), expected.strip()
-    if not (1 <= len(spoken) <= 250 and 1 <= len(expected) <= 250):
-        raise ValueError('Укажи короткую фразу в аудио и правильный вариант из книги')
+    # A manually confirmed missing paragraph can be longer than a short
+    # ASR fragment. Never force the narrator to silently clip the original
+    # manuscript before adding a correction; the Word renderer already
+    # moves long passages to its fully preserved appendix.
+    if not (1 <= len(spoken) <= 4000 and 1 <= len(expected) <= 4000):
+        raise ValueError('Укажи услышанный и правильный текст (не более 4000 символов в каждом поле)')
     item = {
         'id': 'manual-' + uuid.uuid4().hex[:16],
         'kind': 'manual', 'severity': 'high', 'confidence': 'human',

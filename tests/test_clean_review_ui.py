@@ -55,6 +55,23 @@ class ReviewVisibilityTests(unittest.TestCase):
         self.assertEqual(result['high_count'],2)
         self.assertEqual(result['all_count'],len(self.items))
 
+    def test_genuine_alignment_outage_cannot_disappear_from_normal_ui(self):
+        # A completed 100%-progress project may still have missing evidence.
+        # Father's normal queue and status must show where audio/text matching
+        # failed, without calling it a confirmed narrator mistake.
+        self.items.append(candidate('unmatched','Речь не удалось сопоставить',
+            'посторонняя расшифровка',kind='uncertain',severity='review',
+            alignment_failure=True))
+        project=self.project(False)
+        ids={item['id'] for item in project['issues']}
+        self.assertIn('unmatched',ids)
+        self.assertEqual(project['alignment_incomplete'],1)
+        self.assertEqual(project['high_count'],2)
+        visible=next(x for x in project['issues'] if x['id']=='unmatched')
+        self.assertTrue(visible['alignment_incomplete'])
+        full=self.project(True)
+        self.assertIn('unmatched',{x['id'] for x in full['issues']})
+
     def test_optional_full_view_keeps_unchecked_and_acoustics(self):
         result=self.project(True)
         ids={i['id'] for i in result['issues']}

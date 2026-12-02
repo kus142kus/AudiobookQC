@@ -141,6 +141,59 @@ class FinalEditorialContract(unittest.TestCase):
                 self.assertIn('РАСПОЗНАНО: '+spoken,paragraph_text)
                 self.assertIn('00:03:31',paragraph_text)
 
+    def test_failed_alignment_is_prominent_in_short_word_instead_of_fake_all_clear(self):
+        # The father must not receive a clean-looking short report when
+        # Whisper found no speech or could not align it with the manuscript.
+        cases=[
+            compare(['рукопись']*60, [], part_start=1200, part_end=2400)[0][0],
+            compare(['рукопись']*60,
+                    [{'word':'посторонний','start':1201+i,'end':1201.5+i}
+                     for i in range(25)],
+                    part_start=1200,part_end=2400)[0][0],
+        ]
+        for n,item in enumerate(cases):
+            with self.subTest(case=n),tempfile.TemporaryDirectory() as td:
+                self.assertTrue(item.get('alignment_failure'))
+                # Worker replaces empty-audio timecodes with the part limits.
+                item=dict(item,start=1200.,end=2400.)
+                path=Path(td)/'Часть_002.docx'
+                generate_report(path,
+                    {'audio_name':'голос.mp3','text_name':'книга.docx',
+                     'report_policy':'dual-gigaam'},
+                    [item],1200,2400,scope='essential')
+                content=doc_text(path)
+                self.assertIn('проверка неполная',content.lower())
+                self.assertIn('НЕ означает, что ошибок нет',content)
+                self.assertIn('00:20:00',content)
+                self.assertIn(item['spoken'],content)
+                self.assertIn('неподтверждённые участки',content.lower())
+
+    def test_uncertain_52_word_gap_is_not_truncated_in_source_or_full_word(self):
+        prefix=[f'начало{i}' for i in range(12)]
+        missing=[f'пропущенный{i}' for i in range(52)]
+        suffix=[f'конец{i}' for i in range(12)]
+        book=prefix+missing+suffix
+        heard=prefix+suffix
+        words=[{'word':w,'start':float(i),'end':float(i)+.3}
+               for i,w in enumerate(heard)]
+        problems,_,alignment=compare(book,words,part_start=0,part_end=30,
+                                     total_duration=30,is_final_part=True)
+        huge=[i for i in problems if i.get('kind')=='uncertain' and
+              i.get('expected','').startswith('пропущенный0 ')]
+        self.assertEqual(len(huge),1,problems)
+        self.assertEqual(huge[0]['expected'],' '.join(missing))
+        self.assertIn('пропущенный51',huge[0]['expected'])
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'Полный_журнал.docx'
+            generate_report(out,
+                {'audio_name':'голос.mp3','text_name':'книга.docx',
+                 'report_policy':'dual-gigaam'},
+                problems,0,30,scope='full')
+            text=doc_text(out)
+            self.assertIn('пропущенный51',text)
+            self.assertIn('ПО РУКОПИСИ: '+' '.join(missing),text)
+            self.assertIn('Полный текст длинных фрагментов',text)
+
     def test_alignment_preserves_all_35_words_of_large_actionable_omission(self):
         # The old alignment kept only the first 30 tokens of a confirmed
         # 35-word omission. Word cannot repair a passage whose tail is missing.

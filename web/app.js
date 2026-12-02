@@ -25,7 +25,7 @@ function renderProject(p){
  $('projectSubtitle').textContent=`Текст: ${p.text_name} · ${p.duration_label} · Режим: ${({fast:'Быстрая',thorough:'Тщательная',maximum:'Максимальная'})[p.verification_mode]||'Быстрая'} · Отчёт каждые ${p.part_minutes} мин`;
  $('projectEyebrow').textContent='ПРОЕКТ #'+p.id.slice(0,8).toUpperCase();
  $('statusBadge').textContent=statuses[p.status]||p.status;
- $('progressTitle').textContent=p.status==='completed'?'Анализ завершён':p.status==='paused'?'Проверка приостановлена':'Ход проверки';
+ $('progressTitle').textContent=p.status==='completed'?(p.alignment_incomplete?'Анализ завершён — есть непроверенные участки':'Анализ завершён'):p.status==='paused'?'Проверка приостановлена':'Ход проверки';
  $('progressMessage').textContent=p.message||'—';
  const percent=p.duration?Math.min(100,Math.max(0,100*(p.processed||0)/p.duration)):0;
  $('progressPercent').textContent=Math.round(percent)+'%';$('progressFill').style.width=percent+'%';
@@ -33,7 +33,7 @@ function renderProject(p){
  const done=p.parts.filter(x=>x.status==='done').length;
  $('progressParts').textContent=`${done} / ${p.parts.length} частей`;
  $('readyParts').textContent=`${done}/${p.parts.length}`;
- $('verificationCoverage').textContent=`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
+ $('verificationCoverage').textContent=(p.alignment_incomplete?`⚠ ВАЖНО: проверка неполная — ${p.alignment_incomplete} участок(ов) без надёжного сопоставления с рукописью. Откройте замечания с таймкодами и прослушайте эти места. `:'')+`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
  $('issueCount').textContent=p.all_count;$('priorityCount').textContent=p.high_count;$('repeatCount').textContent=p.repeat_count;
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
  $('finalReportBtn').classList.toggle('hidden',p.status!=='completed');
