@@ -121,7 +121,8 @@ def _p(container, text, size=9.5, *, color='text', bold=False, before=0, after=0
     return p
 
 
-def _cell(cell, text, *, size=9.7, bold=False, color='text', bg=None):
+def _cell(cell, text, *, size=9.7, bold=False, color='text', bg=None,
+          preserve_full_text=False):
     cell.text = ''
     _margins(cell)
     if bg:
@@ -130,7 +131,12 @@ def _cell(cell, text, *, size=9.7, bold=False, color='text', bg=None):
     p = cell.paragraphs[0]
     p.paragraph_format.space_after = Pt(0)
     p.paragraph_format.line_spacing = 1.14
-    _font(p.add_run(_brief(text)), size, bold=bold, color=color)
+    # A missing entire sentence cannot be corrected from an ellipsis.
+    # Preserve the FULL expected/heard phrase in both father's Word files,
+    # while allowing compact metadata/table headings to stay abbreviated.
+    visible = (re.sub(r'\s+', ' ', str(text or '—')).strip()
+               if preserve_full_text else _brief(text))
+    _font(p.add_run(visible), size, bold=bold, color=color)
     return p
 
 
@@ -218,8 +224,10 @@ def _append_reading(table, item, no):
         _shade(cell, tint)
     _cell(row.cells[0], f'{no:02d}  /  {fmt_time(item.get("start", 0))}',
           size=9.1, bold=True, color='blue')
-    _cell(row.cells[1], item.get('expected') or '—', size=10, bold=True)
-    _cell(row.cells[2], item.get('spoken') or '—', size=10, bold=True)
+    _cell(row.cells[1], item.get('expected') or '—', size=10, bold=True,
+          preserve_full_text=True)
+    _cell(row.cells[2], item.get('spoken') or '—', size=10, bold=True,
+          preserve_full_text=True)
     _cell(row.cells[3], CATEGORIES.get(item.get('kind'), 'Расхождение'),
           size=9.3, bold=True, color='navy')
     _extra(row.cells[3], _action(item), size=8.5)

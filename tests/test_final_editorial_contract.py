@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from audiobook_qc.report import generate_report
 from audiobook_qc.dual_engine import omission_supported, classify_independent
+from audiobook_qc.analysis import compare
 
 
 def doc_text(path):
@@ -86,6 +87,51 @@ class FinalEditorialContract(unittest.TestCase):
             text=doc_text(path)
             self.assertIn('00:00:10',text)
             self.assertIn('не',text)
+
+    def test_long_omission_retains_exact_complete_correct_words_in_both_word_reports(self):
+        # Father's purpose is to RE-RECORD the mistake. Previous Word renderer
+        # truncated expected/spoken after 155 characters, losing the correction.
+        full_expected = ('В тот вечер путешественники решили вернуться к старому '
+                         'мосту, чтобы проверить, насколько далеко ушла вода, '
+                         'и предупредить всех жителей, что дорога через реку '
+                         'станет опасной после сильного ночного дождя.')
+        full_heard = ('В тот вечер путешественники решили вернуться к старому '
+                      'мосту и предупредить жителей о том, что дорога останется '
+                      'открытой для всех после сильного ночного дождя.')
+        self.assertGreater(len(full_expected), 155)
+        self.assertGreater(len(full_heard), 155)
+        problem = self.item('long-speech','replacement',full_expected,full_heard,183)
+        project = {'audio_name':'озвучка.mp3','text_name':'книга.docx',
+                   'report_policy':'dual-gigaam'}
+        with tempfile.TemporaryDirectory() as d:
+            for scope in ('essential','full'):
+                path = Path(d)/(scope+'.docx')
+                generate_report(path,project,[problem],0,600,scope=scope)
+                doc=Document(path)
+                cells=[cell.text for table in doc.tables
+                       for row in table.rows for cell in row.cells]
+                self.assertIn(full_expected,cells,
+                              'Correct source words silently truncated from '+scope)
+                self.assertIn(full_heard,cells,
+                              'Recognized spoken words silently truncated from '+scope)
+                self.assertIn('00:03:03',doc_text(path))
+
+    def test_alignment_preserves_all_35_words_of_large_actionable_omission(self):
+        # The old alignment kept only the first 30 tokens of a confirmed
+        # 35-word omission. Word cannot repair a passage whose tail is missing.
+        prefix=[f'начало{i}' for i in range(12)]
+        missing=[f'пропуск{i}' for i in range(35)]
+        suffix=[f'конец{i}' for i in range(12)]
+        book=prefix+missing+suffix
+        heard=prefix+suffix
+        words=[{'word':w,'start':float(i),'end':float(i)+.25}
+               for i,w in enumerate(heard)]
+        problems,_,alignment=compare(book,words,part_start=0,part_end=30,
+                                     total_duration=30,is_final_part=True)
+        omissions=[x for x in problems if x.get('kind')=='omission']
+        self.assertTrue(omissions,'The 35-word omission was not detected')
+        self.assertEqual(omissions[0]['expected'],' '.join(missing))
+        self.assertIn('пропуск34',omissions[0]['expected'])
 
     def test_no_false_full_omission_when_gigaam_heard_middle(self):
         issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
