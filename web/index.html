@@ -59,9 +59,9 @@
         <label class="mini-label" for="missingTime">Таймкод — чч:мм:сс или мм:сс</label>
         <input id="missingTime" placeholder="00:27:17" type="text" autocomplete="off" />
         <label class="mini-label" for="missingSpoken">Что произнесено</label>
-        <input id="missingSpoken" placeholder="когда" type="text" maxlength="250" />
+        <textarea id="missingSpoken" placeholder="Что именно произнесено, даже если это длинный фрагмент" rows="3" maxlength="4000"></textarea>
         <label class="mini-label" for="missingExpected">Правильно по рукописи</label>
-        <input id="missingExpected" placeholder="как" type="text" maxlength="250" />
+        <textarea id="missingExpected" placeholder="Полный правильный текст из рукописи" rows="3" maxlength="4000"></textarea>
         <div class="button-row"><button id="missingSave" class="btn primary" type="button">Сохранить замечание</button><button id="missingCancel" class="btn ghost" type="button">Отмена</button></div>
       </div>
       <div class="card issue-card">
