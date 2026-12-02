@@ -60,7 +60,11 @@ class DualModelTests(unittest.TestCase):
             result=verify_with_gigaam(object(),Path('file'),[candidate()],1000,
                 lambda *args: (_ for _ in ()).throw(RuntimeError('test error')))
         self.assertEqual(result[0]['severity'],'review')
-        self.assertNotIn('dual_confirmed',result[0])
+        # Explicit False is safer than omitting the field: a previous
+        # cached True must never survive a failed independent ASR pass.
+        self.assertIs(result[0].get('dual_confirmed'), False)
+        self.assertEqual(result[0]['verification_skip'], 'error')
+        self.assertFalse(result[0]['dual_checked'])
 
     def test_second_model_is_required_offline(self):
         with tempfile.TemporaryDirectory() as root:
