@@ -314,11 +314,19 @@ def model_worker(pid: str):
                 report_file = job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx"
                 if not part_file.exists():
                     raise RuntimeError(f"Нет контрольных данных части {part['index']}; нужна диагностика проекта")
-                if not report_file.exists():
+                extended_file = job_dir(pid) / "reports" / "Дополнительно" / f"Часть_{part['index']:03d}.docx"
+                if not report_file.exists() or not extended_file.exists():
                     issues = read_json(part_file, {}).get("issues", [])
-                    generate_report(report_file, job, issues + _manual_for_part(pid, part['start'], part['end'],
-                                        part['index'] == len(job['parts'])), part["start"], part["end"],
-                                    reviews=read_json(job_dir(pid) / "reviews.json", {}))
+                    visible = rule_applied_issues(pid, issues) + _manual_for_part(
+                        pid, part['start'], part['end'],
+                        part['index'] == len(job['parts']))
+                    reviews = read_json(job_dir(pid) / "reviews.json", {})
+                    if not report_file.exists():
+                        generate_report(report_file, job, visible, part["start"], part["end"],
+                                        reviews=reviews, scope='essential')
+                    if not extended_file.exists():
+                        generate_report(extended_file, job, visible, part["start"], part["end"],
+                                        reviews=reviews, scope='full')
                 continue
             if stop_flag.is_set():
                 job["status"] = "paused"
@@ -435,7 +443,11 @@ def model_worker(pid: str):
             report_path = job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx"
             visible = rule_applied_issues(pid, issues) + _manual_for_part(pid, part['start'], part['end'],
                                                     part['index'] == len(job['parts']))
-            generate_report(report_path, job, visible, part["start"], part["end"], reviews=reviews)
+            generate_report(report_path, job, visible, part["start"], part["end"],
+                            reviews=reviews, scope='essential')
+            generate_report(job_dir(pid) / "reports" / "Дополнительно" /
+                            f"Часть_{part['index']:03d}.docx", job, visible,
+                            part["start"], part["end"], reviews=reviews, scope='full')
             cursor = new_cursor
             job["cursor"] = cursor
             part["status"] = "done"
@@ -451,9 +463,14 @@ def model_worker(pid: str):
         for part in job["parts"]:
             all_issues.extend(read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[]))
         all_issues.extend(manual_issues(pid))
+        final_issues = rule_applied_issues(pid, all_issues)
+        final_reviews = read_json(job_dir(pid) / "reviews.json", {})
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx", job,
-                        rule_applied_issues(pid, all_issues), 0, job["duration"], final=True,
-                        reviews=read_json(job_dir(pid) / "reviews.json", {}))
+                        final_issues, 0, job["duration"], final=True,
+                        reviews=final_reviews, scope='essential')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx", job,
+                        final_issues, 0, job["duration"], final=True,
+                        reviews=final_reviews, scope='full')
         job["status"] = "completed"
         job["processed_seconds"] = job["duration"]
         job["message"] = "Все части обработаны. Полный отчёт готов."
@@ -564,10 +581,19 @@ def refresh_reports(pid: str):
         if part["status"] != "done":
             continue
         issues = read_json(job_dir(pid) / "parts" / f"part-{part['index']:03d}.json", {}).get("issues",[])
+        visible = rule_applied_issues(pid, issues) + _manual_for_part(
+            pid, part['start'], part['end'], part['index'] == len(job['parts']))
         generate_report(job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx",
-                        job, rule_applied_issues(pid, issues) + _manual_for_part(pid, part['start'], part['end'],
-                                part['index'] == len(job['parts'])),
-                        part["start"], part["end"], reviews=reviews)
+                        job, visible, part["start"], part["end"],
+                        reviews=reviews, scope='essential')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" /
+                        f"Часть_{part['index']:03d}.docx", job, visible,
+                        part["start"], part["end"], reviews=reviews, scope='full')
     if job["status"] == "completed":
+        visible = all_issues(pid)
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx",
-                        job, all_issues(pid), 0, job["duration"], final=True, reviews=reviews)
+                        job, visible, 0, job["duration"], final=True,
+                        reviews=reviews, scope='essential')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx",
+                        job, visible, 0, job["duration"], final=True,
+                        reviews=reviews, scope='full')
