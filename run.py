@@ -278,6 +278,8 @@ def main(argv=None) -> int:
     parser.add_argument('--test-whisper', action='store_true')
     parser.add_argument('--test-gigaam', action='store_true')
     parser.add_argument('--test-events', action='store_true')
+    parser.add_argument('--test-project', action='store_true',
+                        help='Offline DOCX+MP3 to two Word end-to-end bundled test')
     args = parser.parse_args(argv)
     if __import__("os").environ.get("AUDIOBOOK_QC_SMOKE_LOG"):
         _stage("AQC_ARGS_PARSED")
@@ -297,6 +299,11 @@ def main(argv=None) -> int:
             single_model_test("gigaam")
         elif args.test_events:
             single_model_test("events")
+        elif args.test_project:
+            _stage("AQC_TWO_FILES_END_TO_END_START")
+            from audiobook_qc.frozen_flow_test import smoke_two_files
+            smoke_two_files()
+            _stage("AQC_TWO_FILES_END_TO_END_OK")
         elif args.smoke_gui:
             _stage("AQC_GUI_IMPORT_START")
             from audiobook_qc.desktop_web import app_window
@@ -327,7 +334,8 @@ def main(argv=None) -> int:
     except Exception:
         # --windowed sets sys.stderr to None on Windows. Always write the
         # details to the smoke log, return code 1, and never open any dialog.
-        if args.self_test or args.test_whisper or args.test_gigaam or args.test_events or args.smoke_gui:
+        if (args.self_test or args.test_whisper or args.test_gigaam or
+                args.test_events or args.test_project or args.smoke_gui):
             _stage("AUDIOBOOK_QC_SMOKE_TEST_FAILED")
             _stage(traceback.format_exc())
             return 1
