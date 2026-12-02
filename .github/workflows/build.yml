@@ -100,7 +100,7 @@ jobs:
         run: |
           # Launch the ACTUAL GUI using the same renderer selected in production.
           # A broken UI must fail before multi-GB model downloads.
-          python run.py --smoke-gui
+          python -m scripts.source_gui_probe
       - name: Confirm Windows GUI avoids pythonnet / WinForms
         if: runner.os == 'Windows'
         shell: bash

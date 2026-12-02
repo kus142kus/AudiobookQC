@@ -1,0 +1,45 @@
+"""A Mac folder with ONE manuscript and ONE audio must open even if Word is open."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from audiobook_qc.desktop_web import discover_input_pair
+
+
+class FatherTwoRealFilesTests(unittest.TestCase):
+    def test_word_open_lock_file_and_macos_appledouble_are_not_second_manuscripts(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            book=folder/'Глава 16.docx'
+            audio=folder/'Глава 16.mp3'
+            book.write_bytes(b'placeholder')
+            audio.write_bytes(b'placeholder')
+            (folder/'~$Глава 16.docx').write_bytes(b'Word owner lock')
+            (folder/'._Глава 16.docx').write_bytes(b'AppleDouble')
+            (folder/'._Глава 16.mp3').write_bytes(b'AppleDouble')
+            (folder/'.DS_Store').write_bytes(b'Finder metadata')
+            found=discover_input_pair(folder)
+            self.assertTrue(Path(found['text']).samefile(book))
+            self.assertTrue(Path(found['audio']).samefile(audio))
+
+    def test_two_real_documents_still_cannot_be_guessed(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            (folder/'first.docx').write_bytes(b'book')
+            (folder/'second.docx').write_bytes(b'book')
+            (folder/'voice.mp3').write_bytes(b'audio')
+            with self.assertRaisesRegex(ValueError,'текстовых документов: 2'):
+                discover_input_pair(folder)
+
+    def test_two_real_audio_files_still_cannot_be_guessed(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            (folder/'book.docx').write_bytes(b'book')
+            (folder/'voice.mp3').write_bytes(b'audio')
+            (folder/'voice-final.wav').write_bytes(b'audio')
+            with self.assertRaisesRegex(ValueError,'аудиофайлов: 2'):
+                discover_input_pair(folder)
+
+
+if __name__=='__main__':
+    unittest.main()

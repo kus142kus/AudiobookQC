@@ -193,6 +193,19 @@ class FinalEditorialContract(unittest.TestCase):
             self.assertIn('пропущенный51',text)
             self.assertIn('ПО РУКОПИСИ: '+' '.join(missing),text)
             self.assertIn('Полный текст длинных фрагментов',text)
+            # A whole missing paragraph is too consequential to disappear
+            # from the father's short listening queue just because dual ASR
+            # cannot establish a definite speaker mistake.
+            short=Path(td)/'Часть_001.docx'
+            generate_report(short,
+                {'audio_name':'голос.mp3','text_name':'книга.docx',
+                 'report_policy':'dual-gigaam'},
+                problems,0,30,scope='essential')
+            short_text=doc_text(short)
+            self.assertIn('пропущенный51',short_text)
+            self.assertIn('Полный текст длинных фрагментов',short_text)
+            self.assertIn('неподтверждённые участки',short_text.lower())
+            self.assertNotIn('Отобрано кандидатов: 1',short_text)
 
     def test_alignment_preserves_all_35_words_of_large_actionable_omission(self):
         # The old alignment kept only the first 30 tokens of a confirmed

@@ -437,6 +437,10 @@ def _listening_priority(item: dict) -> int:
     """Prefer meaningful unchecked passages, protecting contextual negation."""
     kind = item.get('kind')
     expected, spoken = item.get('expected', ''), item.get('spoken', '')
+    if item.get('long_discrepancy'):
+        # Structural 45+ word gaps are worth listening to even when the ASR
+        # can only label them as uncertain alignment. NEVER call them proven.
+        return 410 + min(30, int(item.get('disputed_word_count', 0)))
     if kind == 'omission':
         return 420 + min(30, len(tokenize(expected)))
     if kind == 'repeat':
@@ -491,7 +495,8 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
     for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
         if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
             continue
-        if (item.get('boundary_candidate') or item.get('alignment_failure') or
+        if (item.get('boundary_candidate') or item.get('alignment_failure')
+            or item.get('long_discrepancy') or
             (item.get('kind') == 'replacement' and
              close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
              item.get('dual_checked')) or
