@@ -16,8 +16,6 @@ else:
     import multiprocessing
     multiprocessing.freeze_support()
 
-from audiobook_qc.offline import DEFAULT_MODEL, resolve_model, offline_environment
-
 def _stage(message: str) -> None:
     """Write progress even in Windows --windowed executables with no stdout."""
     import os
@@ -28,6 +26,14 @@ def _stage(message: str) -> None:
     if sys.stdout is not None:
         print(message, flush=True)
 
+
+
+# First observable checkpoint for packaged, consoleless smoke tests.  Keep it
+# before application imports, so diagnostics distinguish startup from GUI hangs.
+if __name__ == "__main__" and __import__("os").environ.get("AUDIOBOOK_QC_SMOKE_LOG"):
+    _stage("AQC_PYTHON_BOOTSTRAP")
+
+from audiobook_qc.offline import DEFAULT_MODEL, resolve_model, offline_environment
 
 
 def _install_frozen_macos_docx_recovery(*, force: bool = False) -> None:
@@ -273,10 +279,16 @@ def main(argv=None) -> int:
     parser.add_argument('--test-gigaam', action='store_true')
     parser.add_argument('--test-events', action='store_true')
     args = parser.parse_args(argv)
+    if __import__("os").environ.get("AUDIOBOOK_QC_SMOKE_LOG"):
+        _stage("AQC_ARGS_PARSED")
     # Catch smoke-test exceptions before the windowed PyInstaller bootloader
     # can open an invisible/modal error dialog and make GitHub Actions hang.
     try:
+        if __import__("os").environ.get("AUDIOBOOK_QC_SMOKE_LOG"):
+            _stage("AQC_WORD_RECOVERY_START")
         _install_frozen_macos_docx_recovery()
+        if __import__("os").environ.get("AUDIOBOOK_QC_SMOKE_LOG"):
+            _stage("AQC_WORD_RECOVERY_READY")
         if args.self_test:
             self_test()
         elif args.test_whisper:
@@ -286,8 +298,11 @@ def main(argv=None) -> int:
         elif args.test_events:
             single_model_test("events")
         elif args.smoke_gui:
+            _stage("AQC_GUI_IMPORT_START")
             from audiobook_qc.desktop_web import app_window
+            _stage("AQC_GUI_IMPORT_OK")
             app_window(smoke=True)
+            _stage("AQC_GUI_SMOKE_OK")
         else:
             try:
                 from audiobook_qc.desktop_web import app_window

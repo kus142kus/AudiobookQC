@@ -1,9 +1,9 @@
-"""Test an actual frozen AudiobookQC executable, without pipe-based GUI deadlocks.
+"""Test a real frozen AudiobookQC binary with bounded, file-backed GUI probes.
 
-The checker waits for the exact PyInstaller process and records output in a file.
-A GUI helper inheriting stdout/stderr cannot keep subprocess.communicate() stuck.
-The macOS GUI check is retried once only when it timed out BEFORE emitting any
-application-side stage marker; real GUI/model failures remain fatal.
+Never capture stdout/stderr with a subprocess pipe: native WebEngine helpers
+can inherit handles and leave communicate() waiting after the parent exits.
+Mac and Windows GUI probes receive one cold-start retry only if Python never
+entered; a reported in-app failure remains fatal. Models are always checked.
 """
 from __future__ import annotations
 
@@ -37,7 +37,18 @@ def assert_no_frozen_child_failures(output: str) -> None:
 
 
 def _terminate_process_tree(proc: subprocess.Popen) -> None:
-    """Stop a timed-out frozen GUI and any subprocesses in its own session."""
+    """Stop a timed-out frozen GUI and its children on supported platforms."""
+    if os.name == "nt":
+        # Qt WebEngine and PyInstaller may leave helper processes running on
+        # Windows.  Terminating only the main PID leaks them into the retry.
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           check=False, timeout=12)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"AQC_WINDOWS_TASKKILL_WARNING: {exc}", flush=True)
+        if proc.poll() is not None:
+            return
     if os.name == "posix" and sys.platform != "darwin":
         try:
             os.killpg(proc.pid, signal.SIGTERM)
@@ -91,6 +102,19 @@ def _mac_hang_diagnostics(pid: int, destination: Path) -> None:
         print(f"AQC_MAC_SAMPLE_UNAVAILABLE: {exc}", flush=True)
 
 
+def _windows_hang_diagnostics(pid: int) -> None:
+    """Report the frozen process state before killing a Windows GUI hang."""
+    if os.name != "nt":
+        return
+    try:
+        result = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "LIST"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, timeout=10, check=False)
+        print("AQC_WINDOWS_PROCESS_STATE:\n" + result.stdout[-3000:], flush=True)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"AQC_WINDOWS_TASKLIST_UNAVAILABLE: {exc}", flush=True)
+
+
 def _one_attempt(executable: Path, flag: str, timeout: int, folder: Path, number: int) -> tuple[int | None, bool, str]:
     progress_file = folder / f"progress-{number}.txt"
     output_file = folder / f"output-{number}.txt"
@@ -120,6 +144,7 @@ def _one_attempt(executable: Path, flag: str, timeout: int, folder: Path, number
             returncode = None
             print(f"AQC_PROBE_TIMEOUT {flag} attempt={number} pid={proc.pid}", flush=True)
             _mac_hang_diagnostics(proc.pid, folder / f"mac-sample-{number}.txt")
+            _windows_hang_diagnostics(proc.pid)
             _terminate_process_tree(proc)
         finally:
             output.flush()
@@ -133,41 +158,12 @@ def _one_attempt(executable: Path, flag: str, timeout: int, folder: Path, number
     return returncode, timed_out, progress
 
 
-def _verify_windows_unchanged(executable: Path, flag: str, timeout: int) -> None:
-    """Preserve the exact Windows x64 checking behavior that passed build #41."""
-    with tempfile.TemporaryDirectory(prefix="aqc-bundle-test-") as dirname:
-        path = Path(dirname) / "progress.txt"
-        env = dict(os.environ)
-        env.update({"AUDIOBOOK_QC_SMOKE_LOG": str(path), "OMP_NUM_THREADS": "2",
-                    "MKL_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2",
-                    "TOKENIZERS_PARALLELISM": "false", "HF_HUB_OFFLINE": "1",
-                    "TRANSFORMERS_OFFLINE": "1"})
-        print(f"Verifying {executable.name} {flag}", flush=True)
-        try:
-            result = subprocess.run([str(executable), flag], env=env,
-                                    capture_output=True, timeout=timeout, check=False)
-        except subprocess.TimeoutExpired as exc:
-            progress = path.read_text(encoding="utf-8") if path.exists() else "No stage recorded (possibly bootloader or runtime-hook failure)"
-            print(progress, flush=True)
-            raise RuntimeError(f"{flag} exceeded {timeout}s; last recorded stage shown above") from exc
-        progress = path.read_text(encoding="utf-8") if path.exists() else "No stage recorded"
-        print(progress, flush=True)
-        if result.stdout:
-            print(result.stdout.decode("utf-8", "replace")[-3000:], flush=True)
-        if result.stderr:
-            print(result.stderr.decode("utf-8", "replace")[-3000:], flush=True)
-        assert_no_frozen_child_failures(
-            (result.stdout or b"").decode("utf-8", "replace")
-            + (result.stderr or b"").decode("utf-8", "replace")
-        )
-        if result.returncode:
-            raise RuntimeError(f"{flag} failed with exit code {result.returncode}")
-
-
 def verify(executable: Path, flag: str, timeout: int) -> None:
-    if os.name == "nt":
-        return _verify_windows_unchanged(executable, flag, timeout)
-    max_attempts = 2 if (sys.platform == "darwin" and flag == "--smoke-gui") else 1
+    # Windows Qt WebEngine helpers can inherit stdout pipe handles.  Every OS
+    # must use the same file-backed Popen/wait probe, never communicate/PIPE.
+    # Retry a cold GUI launch once ONLY if Python emitted no entry marker.
+    max_attempts = 2 if (sys.platform in ("win32", "darwin")
+                         and flag == "--smoke-gui") else 1
     with tempfile.TemporaryDirectory(prefix="aqc-bundle-test-") as dirname:
         folder = Path(dirname)
         for attempt in range(1, max_attempts + 1):
@@ -178,7 +174,7 @@ def verify(executable: Path, flag: str, timeout: int) -> None:
                 print(f"AQC_PROBE_OK {flag} attempt={attempt}", flush=True)
                 return
             if timed_out and attempt < max_attempts and not progress.strip():
-                print("AQC_MAC_PRE_ENTRY_TIMEOUT: one bounded fresh-process retry", flush=True)
+                print("AQC_FROZEN_PRE_ENTRY_TIMEOUT: one bounded fresh-process retry", flush=True)
                 continue
             if timed_out:
                 raise RuntimeError(f"{flag} exceeded {limit}s (attempt {attempt}/{max_attempts}); see native process diagnostics")
