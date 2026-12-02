@@ -79,6 +79,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_frozen_flow_test.py' -v
           python -m unittest discover -s tests -p 'test_mac_m4_bundle_contract.py' -v
           python -m unittest discover -s tests -p 'test_macos_audit_extra.py' -v
+          python -m unittest discover -s tests -p 'test_macos_dmg.py' -v
           python -m unittest discover -s tests -p 'test_automatic_stress_review.py' -v
           python -m unittest discover -s tests -p 'test_release_version_single_source.py' -v
           python -m unittest discover -s tests -p 'test_release_integrity.py' -v
