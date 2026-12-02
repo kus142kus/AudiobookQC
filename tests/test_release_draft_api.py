@@ -32,6 +32,59 @@ class DraftRESTTests(unittest.TestCase):
         self.assertEqual(actual['id'],42)
         self.assertNotIn('/releases/tags/',str(calls))
 
+    def test_fresh_draft_invisible_in_release_list_is_found_by_numeric_id(self):
+        # Actual GitHub regression, 2026-12-02: ensure created draft
+        # 466608049, immediately after which GET /releases?per_page=100
+        # did NOT include the draft even after bounded retries. Numeric GET
+        # worked. All subsequent operations must use the created ID.
+        calls=[]
+        def fake(endpoint, *, fields=None, method=None):
+            calls.append((endpoint,method))
+            if endpoint.endswith('/releases?per_page=100'):
+                return []  # draft invisible even to the authenticated caller
+            if endpoint.endswith('/releases') and method=='POST':
+                return sample()
+            if endpoint.endswith('/releases/42'):
+                return sample()
+            raise AssertionError('Unexpected URL: '+endpoint)
+        with patch.object(api,'cli_api',side_effect=fake):
+            created=api.get_release(REPO,TAG,SHA,create=True)
+            fetched=api.get_release(REPO,TAG,SHA,release_id=created['id'])
+        self.assertEqual(fetched['id'],42)
+        self.assertEqual(sum('releases?per_page' in p for p,_ in calls),1)
+        self.assertIn(('repos/'+REPO+'/releases/42',None),calls)
+
+    def test_numeric_id_never_accepts_another_tag_or_source_commit(self):
+        with patch.object(api,'cli_api',return_value=sample()):
+            with self.assertRaisesRegex(ValueError,'mismatch'):
+                api.get_release(REPO,'v2.0.0-beta.'+SHA,SHA,release_id=42)
+            with self.assertRaisesRegex(ValueError,'mismatch'):
+                api.get_release(REPO,TAG,'e'*40,release_id=42)
+            for value in (0,-1,'42',True):
+                with self.assertRaisesRegex(ValueError,'Invalid numeric'):
+                    api.get_release(REPO,TAG,SHA,release_id=value)
+
+    def test_cli_writes_numeric_id_file_then_reads_it_without_list_lookup(self):
+        import sys
+        calls=[]
+        def fake(endpoint, *, fields=None, method=None):
+            calls.append(endpoint)
+            if endpoint.endswith('/releases?per_page=100'): return []
+            if endpoint.endswith('/releases') and method=='POST': return sample()
+            if endpoint.endswith('/releases/42'): return sample()
+            raise AssertionError(endpoint)
+        with tempfile.TemporaryDirectory() as td, patch.object(api,'cli_api',side_effect=fake):
+            id_file=Path(td)/'id.txt'
+            base=['tool','ensure','--repo',REPO,'--tag',TAG,'--sha',SHA,'--id-file',str(id_file)]
+            with patch.object(sys,'argv',base): api.main()
+            self.assertEqual(id_file.read_text(),'42\n')
+            with patch.object(sys,'argv',[*base[:1],'find',*base[2:]]): api.main()
+            self.assertEqual(sum('releases?per_page' in p for p in calls),1)
+            id_file.write_text('other release')
+            with patch.object(sys,'argv',[*base[:1],'find',*base[2:]]):
+                with self.assertRaisesRegex(ValueError,'Invalid cached release ID'):
+                    api.main()
+
     def test_existing_asset_must_match_server_sha_and_size(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
