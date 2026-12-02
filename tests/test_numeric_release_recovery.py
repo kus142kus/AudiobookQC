@@ -13,6 +13,11 @@ class NumericReleaseContract(unittest.TestCase):
     def test_exact_published_build_source_and_id(self):
         obj=workflow('recover-tested-2-0-core.yml')
         self.assertIn('push',obj['on'])
+        self.assertEqual(obj['on']['issues']['types'],['opened'])
+        self.assertIn("AQC_publish_verified_bca78adf_Mac_release",
+                      obj['jobs']['publish-tested-binaries']['if'])
+        self.assertIn("github.event_name == 'issues'",
+                      obj['jobs']['publish-tested-binaries']['if'])
         self.assertEqual(obj['permissions']['contents'],'write')
         job=obj['jobs']['publish-tested-binaries']
         env=job['env']
