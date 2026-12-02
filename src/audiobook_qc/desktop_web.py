@@ -101,8 +101,8 @@ class Bridge:
                 if (issue.get('project_variant_allowed')
                         or reviews.get(issue.get("id")) == "false"):
                     continue
-                if issue.get('boundary_candidate'):
-                    pass  # Never hide a potential 20-minute joint omission.
+                if issue.get('boundary_candidate') or issue.get('alignment_failure'):
+                    pass  # Never hide a boundary gap or an unverified audio/text segment.
                 elif effective_severity(issue) != "high":
                     continue
                 elif (job.get("report_policy") == "dual-gigaam"
@@ -116,6 +116,7 @@ class Bridge:
                              "reason": issue.get("reason", ""),
                              "context": issue.get('book_context',''),
                              "boundary": bool(issue.get('boundary_candidate')),
+                             "alignment_incomplete": bool(issue.get('alignment_failure')),
                              "verification_skip": issue.get('verification_skip',''),
                              "review": reviews.get(issue["id"], "todo"),
                              "confirmed": bool(issue.get("dual_confirmed"))})
@@ -146,6 +147,9 @@ class Bridge:
                 "independent_checked": checked,
                 "independent_deferred": deferred,
                 "book_variants": len(worker.get_book_rules(pid).get('allowed', [])),
+                "alignment_incomplete": sum(bool(x.get('alignment_failure'))
+                                            and reviews.get(x.get('id')) != 'false'
+                                            for x in issues),
                 "parts": parts, "issues": filtered, "all_count": len(issues),
                 "high_count": sum(selected_high(x) for x in issues),
                 "repeat_count": sum(x.get("kind") == 'repeat' and selected_high(x) for x in issues)}
