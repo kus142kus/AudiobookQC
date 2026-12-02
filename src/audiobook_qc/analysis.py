@@ -484,6 +484,11 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
             reason = "Большой несовпадающий участок. Возможна ошибка синхронизации; прослушайте вручную."
         issues.append({
             "kind":kind,"severity":sev,"confidence":"medium" if sev == "high" else "low",
+            # A >45-word diff between two stable matching anchors can mean
+            # an entire missing paragraph. Preserve it as an UNCONFIRMED
+            # serious listening task in the short Word, never a proven error.
+            "long_discrepancy": max(len(old),len(new)) > 45,
+            "disputed_word_count": max(len(old),len(new)),
             "start":round(float(t_start),2), "end":round(float(t_end),2),
             # Preserve the FULL disputed span even when the alignment is
             # uncertain (>45 tokens). In the father's complete Word journal
