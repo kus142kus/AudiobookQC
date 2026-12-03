@@ -271,6 +271,10 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                     worker.write_json(base/'chunks'/f'p{i:03d}_c000.json',
                                       {'start':part['start'],'end':part['end'],
                                        'words':[],'acoustic':[stale]})
+                # Simulate the power-loss bug from older builds: one
+                # checkpoint is unreadable, yet finished part and ORIGINAL
+                # audiobook remain intact. Rechecking clicks must not fail.
+                (base/'chunks'/'p002_c000.json').write_text('{broken', encoding='utf-8')
                 result=worker.rescan_clicks(pid)
                 self.assertEqual(result['click_candidates'],2)
                 all_issues=worker.all_issues(pid)
