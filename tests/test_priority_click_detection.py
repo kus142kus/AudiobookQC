@@ -140,9 +140,10 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
             alltext+=' '.join(c.text for t in d.tables for r in t.rows for c in r.cells)
             self.assertIn('ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ',alltext)
             self.assertIn('00:00:41.37',alltext)
+            self.assertIn('00:00:42.20',alltext)
             self.assertIn('вошёл',alltext)
             self.assertEqual(sum('Возможный щелчок' in c.text
-                          for t in d.tables for r in t.rows for c in r.cells),1)
+                          for t in d.tables for r in t.rows for c in r.cells),2)
             raw=' '.join(c.text for t in Document(full).tables
                          for r in t.rows for c in r.cells)
             self.assertIn('00:00:42.20',raw)
