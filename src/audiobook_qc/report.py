@@ -337,7 +337,7 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                for k in ('expected', 'spoken')):
             long_readings.append(item)
 
-    _section(d, 'Ошибки чтения, пропуски и повторы', section_no)
+    _section(d, 'Кандидаты: замены, пропуски и повторы', section_no)
     if primary:
         table = _new_table(d,
             ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
@@ -581,7 +581,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         # sound events appear in the father's concise correction Word.
     path.parent.mkdir(parents=True, exist_ok=True)
     label = 'Вся запись' if final else f'Часть · {fmt_time(start)}–{fmt_time(end)}'
-    heading = ('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ' if scope == 'essential'
+    heading = ('ВАЖНЫЕ МЕСТА ДЛЯ ПРОСЛУШИВАНИЯ' if scope == 'essential'
                else 'Подробный журнал проверки озвучки')
     doc = _build_doc(heading, label, rows, {
         'audio_name': project['audio_name'], 'text_name': project['text_name'],
