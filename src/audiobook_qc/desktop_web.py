@@ -15,7 +15,7 @@ import uuid
 from pathlib import Path
 
 from . import worker
-from .analysis import fmt_time, effective_severity
+from .analysis import fmt_time, effective_severity, high_impact_unconfirmed
 from .desktop import create_project, list_projects, delete_saved_project, ClipPlayer
 from .offline import DEFAULT_MODEL, offline_environment
 
@@ -108,7 +108,7 @@ class Bridge:
                         or reviews.get(issue.get("id")) == "false"):
                     continue
                 if (issue.get('boundary_candidate') or issue.get('alignment_failure')
-                        or issue.get('long_discrepancy')):
+                        or issue.get('long_discrepancy') or high_impact_unconfirmed(issue)):
                     pass  # Serious gaps remain listening tasks, not proven errors.
                 elif effective_severity(issue) != "high":
                     continue
