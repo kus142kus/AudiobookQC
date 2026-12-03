@@ -35,6 +35,35 @@ class DualModelTests(unittest.TestCase):
         self.assertTrue(x['dual_confirmed'])
         self.assertIn('GigaAM',x['verifier'])
 
+    def test_phrase_elsewhere_in_crop_is_not_independent_proof(self):
+        # The narrator's manuscript surrounds the disputed phrase with
+        # distinct context. GigaAM heard the wrong phrase earlier in the crop,
+        # but heard the manuscript phrase at the target. An anywhere-match
+        # used to falsely mark this as a confirmed narrator mistake.
+        issue=candidate(spoken='в доме находился',expected='в городе находился')
+        issue['before_anchor']='потом он спокойно подошел'
+        issue['after_anchor']='к старому мосту'
+        second=('в доме находился другой человек а затем '
+                'потом он спокойно подошел в городе находился к старому мосту')
+        found=classify_independent(issue,second)
+        self.assertEqual(found['severity'],'review',found)
+        self.assertFalse(found['dual_confirmed'],found)
+
+    def test_second_model_agrees_at_exact_book_context(self):
+        issue=candidate(spoken='в доме находился',expected='в городе находился')
+        issue['before_anchor']='потом он спокойно подошел'
+        issue['after_anchor']='к старому мосту'
+        second='потом он спокойно подошел в доме находился к старому мосту'
+        confirmed=classify_independent(issue,second)
+        self.assertTrue(confirmed['dual_confirmed'],confirmed)
+        self.assertEqual(confirmed['severity'],'high')
+
+    def test_two_word_phrase_without_any_anchor_is_not_proof(self):
+        issue=candidate(spoken='очень поздно',expected='очень рано')
+        # A two-word phrase alone can appear in any 23-second crop.
+        result=classify_independent(issue,'он пришел очень поздно вечером')
+        self.assertFalse(result['dual_confirmed'])
+
     def test_unknown_second_asr_never_confirms(self):
         x=classify_independent(candidate(), 'звук не распознан')
         self.assertEqual(x['severity'], 'review')
