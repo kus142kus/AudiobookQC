@@ -280,35 +280,102 @@ def asr_consonant_uncertainty(spoken: str, expected: str) -> bool:
 
 
 def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
-    """General weak-vowel transcription cue; review-only, NEVER equivalence.
+    """Uncertain one-word vowel hypotheses; never acoustically verified errors.
 
-    Without lexical stress/phoneme alignment E/И or O/A may be an unstressed
-    vowel and an ASR guess. It may also be a *real word* difference: retain
-    in the optional complete Word, not the narrator's main correction queue.
-    Conservative shape: one noninitial vowel early in a 7+ letter word,
-    unchanged consonant skeleton and unchanged remaining letters.
+    Two ASR decoders frequently agree on the same *spelling* of unstressed
+    vowels in unfamiliar words. This is a conservative REVIEW signal, not
+    proof of correct narration or equivalence. Keep evidence in the detailed
+    journal and allow explicit human findings to override it.
+
+    Require identical length and all changed letters in restricted Russian
+    transcription pairs; protect grammatical endings and high-risk pre/pri.
     """
-    left, right = _word_parts(spoken), _word_parts(expected)
+    left, right = tokenize(spoken), tokenize(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = normalize(left[0]), normalize(right[0])
+    if len(a) != len(b) or len(a) < 6 or not a.isalpha() or not b.isalpha():
+        return False
+    if {a[:3], b[:3]} == {"пре", "при"}:
+        # Valid meaning-changing prefixes: пребывать/прибывать.
+        return False
+    positions = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    if not positions or len(positions) > (2 if len(a) >= 11 else 1):
+        return False
+    # Inflection at the word ending can change agreement, tense, and meaning.
+    if any(i < 1 or i >= len(a) - 2 for i in positions):
+        return False
+    vowel_pairs = {frozenset(("е", "и")), frozenset(("о", "а"))}
+    # E/Э is a review-only ambiguous spelling for a probable proper name
+    # even after a consonant. Unlike equivalent spellings after a vowel,
+    # this may represent a real different sound.
+    looks_named = left[0][:1].isupper() or right[0][:1].isupper()
+    if any(frozenset((a[i], b[i])) not in
+           (vowel_pairs | ({frozenset(("е", "э"))} if looks_named else set()))
+           for i in positions):
+        return False
+    return True
+
+
+def asr_name_transcription_uncertainty(spoken: str, expected: str) -> bool:
+    """Compound spelling variation in long proper names, review-only.
+
+    Examples include an E/Э transcription plus a duplicated consonant.
+    Never equate arbitrary similar words, different names, or multiple
+    changed consonants. Short grammatical words remain untouched.
+    """
+    left, right = tokenize(spoken), tokenize(expected)
     if len(left) != len(right) or len(left) != 1:
         return False
-    a, b = left[0], right[0]
+    if not (left[0][:1].isupper() or right[0][:1].isupper()):
+        return False
+    a, b = normalize(left[0]), normalize(right[0])
     if min(len(a), len(b)) < 7 or not a.isalpha() or not b.isalpha():
         return False
-    # "пребывать / прибывать" and "преклонить / приклонить" differ
-    # in meaning, NOT merely in ASR's spelling of an unstressed vowel.
-    if ({a[:3], b[:3]} == {"пре", "при"}):
+    # Contract only duplicated consonants, not any other edit.
+    a0 = _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a)
+    b0 = _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", b)
+    if a0 == b0:
+        return asr_consonant_uncertainty(spoken, expected)
+    if len(a0) != len(b0):
         return False
-    for pair in (frozenset(("е", "и")), frozenset(("о", "а"))):
-        at = _one_letter_substitution(a, b, pair)
-        if at is not None and 1 <= at <= 3 and at < len(a) - 3:
-            return True
-    return False
+    differences = [i for i, (x, y) in enumerate(zip(a0, b0)) if x != y]
+    if len(differences) != 1:
+        return False
+    i = differences[0]
+    if i < 1 or i >= len(a0) - 1:
+        return False
+    # Only an ambiguous vowel change; never a changed consonant.
+    return frozenset((a0[i], b0[i])) in {
+        frozenset(("е", "э")), frozenset(("е", "и")),
+        frozenset(("а", "о"))}
 
 
 def fragile_negation_segmentation(spoken: str, expected: str) -> bool:
-    left = ' '.join(_word_parts(spoken))
-    right = ' '.join(_word_parts(expected))
-    return frozenset((left, right)) in _ASR_FRAGILE_NEGATION_SEGMENTATIONS
+    """Detect a one-word / fake-negation tokenization hypothesis.
+
+    Never suppress a genuine separate 'не' in the manuscript: the unsplit
+    token must itself contain the sequence 'не' and be at least five letters.
+    'онемев' / 'а не мев' is ambiguous ASR segmentation; 'он' / 'он не'
+    is a real candidate and is NOT marked fragile.
+    """
+    left = _word_parts(spoken)
+    right = _word_parts(expected)
+    if frozenset((' '.join(left), ' '.join(right))) in _ASR_FRAGILE_NEGATION_SEGMENTATIONS:
+        return True
+    for one, many in ((left, right), (right, left)):
+        if len(one) != 1 or len(many) not in (2, 3):
+            continue
+        if 'не' not in many or len(one[0]) < 5 or 'не' not in one[0]:
+            continue
+        if max(map(len, many)) > 4:
+            continue
+        compact = ''.join(many)
+        if abs(len(compact) - len(one[0])) > 1:
+            continue
+        if _edit_distance(compact, one[0]) <= 1:
+            return True
+    return False
 
 
 _ORDINAL_STEMS = {
@@ -450,6 +517,7 @@ def effective_severity(issue: dict) -> str:
             low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
+            or asr_name_transcription_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_consonant_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
         # Even two models can agree on spelling, a weak ending or a chapter
