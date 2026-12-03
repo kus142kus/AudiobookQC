@@ -204,46 +204,86 @@ _RUSSIAN_HOMOPHONES = {
         ("посветить", "посвятить"),
     )
 }
-# Real report 16_10 (03.12.2026): 14 false positive alerts from the
-# Gabriel name alone, plus a doubled consonant and Цы/Ци spelling. These
-# manuscript-vs-ASR orthography pairs provide NO independent evidence of a
-# narrator misreading. Do not generalize to all e/э, i/e or double letters:
-# semantic errors, proper-name mispronunciations and negations still matter.
-# Only exact observed stem/declension conventions are demoted; raw issues
-# remain in project JSON. Explicit human corrections always override this.
-_NARRATOR_ORTHOGRAPHIC_PREFIXES = (
-    ("габриель", "габриэль"),
-    ("габриеля", "габриэля"),
-    ("габриелю", "габриэлю"),
-    ("габриелем", "габриэлем"),
-    ("габриеле", "габриэле"),
-    ("аббат", "абат"),
-    ("цыбул", "цибул"),
-)
-# ASR often guesses the wrong vowel in a rare church word. Unlike the
-# orthographic pairs above, /и/ vs /е/ MAY be a real audible slip, so retain
-# these in the optional full Word journal rather than discard them.
-_ASR_VOWEL_UNCERTAINTY = {
-    frozenset(("ризницу", "резницу")),
-    frozenset(("ризница", "резница")),
-    frozenset(("ризнице", "резнице")),
-    frozenset(("ризницы", "резницы")),
-}
-# Two actual GigaAM-unconfirmed false-negation cues from chapter 16_10:
-# isolated Они / А не (word segmentation), and collapsed Без чувств /
-# Безчусно. These cannot be labelled important missed negations without
-# independent acoustic evidence. Keep in detailed journal. Do not suppress
-# genuine "не пришёл" vs "пришёл", long negated omissions, etc.
+# A first/second ASR text comparison is NOT an acoustic measurement.
+# Russian names and spellings may be represented differently by both models;
+# distinguish recurrent ORTHOGRAPHIC conventions from lexical substitutions.
+# Crucially, do not apply edit-distance/phonetic-similarity suppression to
+# arbitrary words: "войти/выйти" and other small changes can reverse meaning.
+_RUSSIAN_CONSONANT_DOUBLE = re.compile(r"([бвгджзйклмнпрстфхцчшщ])\1")
 _ASR_FRAGILE_NEGATION_SEGMENTATIONS = {
+    # Two observed examples with no independently verified negation.
+    # Other possible negation differences are NOT ignored automatically.
     frozenset(("они", "а не")),
     frozenset(("без чувств", "безчусно")),
 }
 
 
+def _one_letter_substitution(a: str, b: str, alternatives: frozenset) -> int | None:
+    """Position of the ONLY changed character, restricted to an allowed pair."""
+    if len(a) != len(b):
+        return None
+    changed = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    if len(changed) != 1:
+        return None
+    at = changed[0]
+    return at if frozenset((a[at], b[at])) == alternatives else None
+
+
+def _asr_orthography_convention(spoken: str, expected: str) -> str | None:
+    """General, narrowly scoped writing conventions, not an ASR word list.
+
+    These patterns yield *no evidence of an acoustic mistake*. They are safe
+    for arbitrary book names and tokens, but NEVER applied to whole phrases
+    or different inflections. Source JSON retains the raw discrepancy.
+    """
+    left, right = tokenize(spoken), tokenize(expected)
+    if len(left) != 1 or len(right) != 1:
+        return None
+    a, b = normalize(left[0]), normalize(right[0])
+    if (a == b or min(len(a), len(b)) < 5
+            or not a.isalpha() or not b.isalpha()):
+        return None
+    if {a, b} & {"не", "ни", "нет", "без"}:
+        return None
+    # In Russian "ци" and "цы" after Ц can have the same /tsɨ/ sound.
+    at = _one_letter_substitution(a, b, frozenset(("и", "ы")))
+    if at is not None and at > 0 and a[at - 1] == "ц":
+        return "Различие орфографии ци/цы после ц, не доказанная оговорка"
+    # An ASR orthographic hypothesis cannot prove the acoustic *length*
+    # of a doubled consonant (аббату/абату, колонна/колона, etc).
+    if abs(len(a) - len(b)) == 1 and _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a) == _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", b):
+        return "Удвоенная согласная в записи не доказывает ошибку диктора"
+    # A name with Е/Э after a vowel often differs only by transcription
+    # convention: Габриель/Габриэль, Мариель/Мариэль and unfamiliar names.
+    # A non-name or a changed E/Э after consonant is NOT auto-equivalent.
+    at = _one_letter_substitution(a, b, frozenset(("е", "э")))
+    name_like = left[0][:1].isupper() or right[0][:1].isupper()
+    if (name_like and at is not None and at > 0
+            and a[at - 1] in "аеёиоуыэюя"):
+        return "Вариант написания собственного имени, не доказанная оговорка"
+    return None
+
+
 def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
+    """General weak-vowel transcription cue; review-only, NEVER equivalence.
+
+    Without lexical stress/phoneme alignment E/И or O/A may be an unstressed
+    vowel and an ASR guess. It may also be a *real word* difference: retain
+    in the optional complete Word, not the narrator's main correction queue.
+    Conservative shape: one noninitial vowel early in a 7+ letter word,
+    unchanged consonant skeleton and unchanged remaining letters.
+    """
     left, right = _word_parts(spoken), _word_parts(expected)
-    return (len(left) == len(right) == 1
-            and frozenset((left[0], right[0])) in _ASR_VOWEL_UNCERTAINTY)
+    if len(left) != len(right) or len(left) != 1:
+        return False
+    a, b = left[0], right[0]
+    if min(len(a), len(b)) < 7 or not a.isalpha() or not b.isalpha():
+        return False
+    for pair in (frozenset(("е", "и")), frozenset(("о", "а"))):
+        at = _one_letter_substitution(a, b, pair)
+        if at is not None and 1 <= at <= 3 and at < len(a) - 3:
+            return True
+    return False
 
 
 def fragile_negation_segmentation(spoken: str, expected: str) -> bool:
@@ -297,15 +337,9 @@ def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
         return "Различие регистра, ё/е или пунктуации"
     if {a, b} & {"не", "ни", "нет", "без"}:
         return None
-    if any((a == x and b == y) or (a == y and b == x)
-           for x, y in _NARRATOR_ORTHOGRAPHIC_PREFIXES[:5]):
-        return "Вариант написания имени: нельзя подтвердить оговорку по орфографии ASR"
-    if (a.startswith("аббат") and b == "абат" + a[5:]
-            or b.startswith("аббат") and a == "абат" + b[5:]):
-        return "Удвоенная согласная в написании не доказывает ошибку в речи"
-    if (a.startswith("цыбул") and b == "цибул" + a[5:]
-            or b.startswith("цыбул") and a == "цибул" + b[5:]):
-        return "Орфографическая разница Цы/Ци после «ц» не устанавливает оговорку"
+    convention = _asr_orthography_convention(spoken, expected)
+    if convention:
+        return convention
     if frozenset((a, b)) in _RUSSIAN_HOMOPHONES:
         return "Русские омофоны: орфографическую разницу невозможно услышать"
     # 'св.' is routinely read 'святой', 'святая', 'святого' etc.
