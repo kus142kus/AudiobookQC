@@ -99,7 +99,7 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
             confidence='medium' if strong else 'low')
         finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
         finding['acoustic_strength'] = round(float(peak[idx]), 4)
-        finding['click_detector_version'] = 2
+        finding['click_detector_version'] = 3
         found.append(finding)
     return found
 
