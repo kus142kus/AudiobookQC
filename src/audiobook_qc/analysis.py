@@ -698,15 +698,34 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     manuscript token offset, checkpointed after every completed part.
     """
     if not words:
+        # Keep the TRUE time interval. Earlier code wrote 00:00:00 for every
+        # empty later part and reused its ID whenever the manuscript cursor
+        # had not moved. Those blind spots became indistinguishable and
+        # showed the WRONG location in Word and the audio player.
+        interval_start = max(0.0, float(part_start))
+        interval_end = max(interval_start, float(
+            part_end if part_end is not None else interval_start))
         issue = {
             "kind": "uncertain", "severity": "review", "confidence": "low",
             "alignment_failure": True, "alignment_failure_reason": "no_speech_recognized",
-            "start": 0.0, "end": 0.0,
-            "spoken": "Речь не распознана", "expected": "Необходимо проверить, есть ли речь в этой части",
-            "reason": "Распознавание не вернуло слов. Это не подтверждает отсутствие ошибок: возможно, запись без речи, плохое качество или сбой модели.",
+            "start": round(interval_start, 2),
+            "end": round(interval_end, 2),
+            "spoken": "Речь не распознана",
+            "expected": "Рукопись не сверена для этого интервала",
+            "reason": (
+                "В этом интервале распознаватель не вернул слов. Это не "
+                "доказательство тишины, пропуска текста или правильного чтения. "
+                "Проверьте фрагмент на слух; точный непроверенный текст "
+                "невозможно восстановить без надёжного выравнивания."
+            ),
         }
-        issue["id"] = hashlib.sha256(f"empty|{cursor}".encode()).hexdigest()[:14]
-        return [issue], cursor, {"matched": 0, "note": "Речь не распознана: нужна ручная проверка"}
+        fingerprint = (f"empty|{cursor}|{interval_start:.2f}|"
+                       f"{interval_end:.2f}")
+        issue["id"] = hashlib.sha256(fingerprint.encode()).hexdigest()[:14]
+        return [issue], cursor, {
+            "matched": 0, "alignment_failure": True,
+            "note": "Речь не распознана: весь временной интервал требует ручной проверки"
+        }
     spoken = [w["word"] for w in words]
     source_norm = [normalize(w) for w in book_tokens]
     spoken_norm = [normalize(w) for w in spoken]
