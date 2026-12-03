@@ -397,6 +397,7 @@ def app_window(smoke: bool = False):
         # Failure must reach the caller (and fail GitHub Actions).
         import time
         problems: list[str] = []
+        completed = threading.Event()
 
         def check_then_close():
             try:
@@ -418,9 +419,28 @@ def app_window(smoke: bool = False):
             except Exception as exc:
                 problems.append(f"{type(exc).__name__}: {exc}")
             finally:
-                window.destroy()
+                try:
+                    window.destroy()
+                except Exception as exc:
+                    problems.append(f"Window cleanup failed: {type(exc).__name__}: {exc}")
+                finally:
+                    completed.set()
 
-        webview.start(func=check_then_close, **kwargs)
+        def launch_bounded_probe():
+            # pywebview.start(func=...) creates a NON-DAEMON Python thread.
+            # On macOS WKWebView, the Cocoa loop can end while that thread is
+            # still finishing window.destroy(), deadlocking Py_FinalizeEx.
+            # Keep the actual loaded-DOM/JS-bridge/destroy contract, but run
+            # the close helper in a daemon and REQUIRE its completion marker.
+            threading.Thread(target=check_then_close,
+                             name="AQC-Real-GUI-Smoke",
+                             daemon=True).start()
+
+        webview.start(func=launch_bounded_probe, **kwargs)
+        if not completed.wait(10):
+            raise RuntimeError(
+                "Native GUI closed without completing its bridge verification "
+                "and window cleanup; release blocked")
         if problems:
             raise RuntimeError("Native GUI smoke test failed: " + "; ".join(problems))
     else:
