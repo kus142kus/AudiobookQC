@@ -458,6 +458,7 @@ class App:
         self.pause_btn.pack(side='left',padx=5)
         self.button(controls,'Сохранить Word',self.save_report).pack(side='left',padx=5)
         self.button(controls,'Обновить Word',self.regenerate_reports).pack(side='left',padx=5)
+        self.button(controls,'Найти щелчки заново',self.rescan_clicks).pack(side='left',padx=5)
         self.button(controls,'Папка с отчётами',self.open_reports_folder).pack(side='right')
 
     def _build_issues(self, parent):
@@ -683,6 +684,9 @@ class App:
                     continue
                 if issue.get('boundary_candidate'):
                     pass  # Preserve manual review of inter-part manuscript gaps.
+                elif issue.get('kind') == 'click':
+                    if issue.get('confidence') not in ('medium', 'high'):
+                        continue
                 elif effective_severity(issue) != 'high':
                     continue
                 elif (job.get('report_policy') == 'dual-gigaam'
@@ -692,9 +696,14 @@ class App:
             i=len(self._issue_rows)
             self._issue_rows.append(issue)
             labels={'repeat':'Повтор','omission':'Пропуск','replacement':'Замена',
+                    'click':'Щелчок?',
                     'extra':'Вне текста','uncertain':'Сомнительно','clipping':'Звук','profanity':'Реплика'}
-            self.tree.insert('','end',iid=str(i),values=(fmt_time(issue['start']),
-                labels.get(issue['kind'],issue['kind']),issue.get('spoken','')[:100],issue.get('expected','')[:100]))
+            locator=(f"{fmt_time(issue['start'])}.{int((issue['start']%1)*100):02d}"
+                     if issue.get('kind')=='click' else fmt_time(issue['start']))
+            self.tree.insert('','end',iid=str(i),values=(locator,
+                labels.get(issue['kind'],issue['kind']),
+                ('Короткий импульс' if issue.get('kind')=='click' else issue.get('spoken',''))[:100],
+                ('Проверить звук' if issue.get('kind')=='click' else issue.get('expected',''))[:100]))
             if issue['id']==selected_id:
                 self.tree.selection_set(str(i))
         if self._issue_rows:
@@ -748,6 +757,29 @@ class App:
             messagebox.showinfo('Готово', 'Word-отчёты обновлены без повторного распознавания аудио.')
         except Exception as exc:
             messagebox.showerror('Ошибка', str(exc))
+
+    def rescan_clicks(self):
+        if not self.current_id:
+            return
+        job=self.job()
+        if job is None or job.get('status')!='completed':
+            messagebox.showwarning('Не завершено','Сначала заверши проверку книги.')
+            return
+        pid=self.current_id
+        def task():
+            try:
+                result=worker.rescan_clicks(pid)
+                self.root.after(0,lambda:self._rescan_done(pid,result))
+            except Exception as exc:
+                self.root.after(0,lambda error=str(exc):
+                                messagebox.showerror('Поиск щелчков',error))
+        threading.Thread(target=task,daemon=True,name='click-recheck').start()
+
+    def _rescan_done(self,pid,result):
+        if self.current_id==pid:
+            self._issue_render_signature=None
+            self.render_job()
+        messagebox.showinfo('Проверка щелчков',result['message'])
 
     def open_reports_folder(self):
         job=self.job()
@@ -844,8 +876,9 @@ class App:
         self.play_btn.configure(text='Подготовка…')
         self._clip_seq += 1
         seq=self._clip_seq
-        start=max(0.0,float(issue['start'])-18)
-        length=min(180.0, job['duration']-start)
+        is_click=issue.get('kind')=='click'
+        start=max(0.0,float(issue['start'])-(2.5 if is_click else 18))
+        length=min(12.0 if is_click else 180.0, job['duration']-start)
         self.clip_start=start
         pid=job['id']
         self._audio_loading=True
