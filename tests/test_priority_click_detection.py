@@ -162,6 +162,21 @@ class ClickWaveformContract(unittest.TestCase):
         self.assertEqual(len(next_part), 1)
         self.assertAlmostEqual(next_part[0]['start'], 2.0, delta=.01)
 
+    def test_click_at_last_milliseconds_of_chunk_is_not_lost(self):
+        # A previous rounding-to-nearest-centisecond implementation would
+        # turn 1.997s into 2.00s, then both chunk ownership checks discard it.
+        x = np.zeros(RATE * 4, dtype=np.float32)
+        x[int(1.997 * RATE)] = .14
+        with tempfile.TemporaryDirectory() as td:
+            audio = Path(td)/'boundary.wav'
+            write_wav(audio, x)
+            first = inspect_wav(audio, 0, 0, 2, click_only=True)
+            second = inspect_wav(audio, 0, 2, 4, click_only=True)
+        self.assertEqual(len(first), 1, first)
+        self.assertEqual(second, [])
+        self.assertLess(first[0]['start'], 2.0)
+        self.assertGreater(first[0]['start'], 1.98)
+
     def test_centisecond_time_precision_and_short_click_player(self):
         self.assertEqual(_acoustic_time(65.37), '00:01:05.37')
         start, length = review_clip_window(
