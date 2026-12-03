@@ -106,14 +106,15 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
 
 def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end: float,
                 *, click_only: bool = False) -> list[dict]:
-    """Analyze a single ffmpeg-normalized WAV chunk (16k PCM mono) in RAM.
+    """Analyze a bounded 16k/48k PCM chunk (mono or stereo) in RAM.
 
     Absolute times are always restricted to [inner_start, inner_end) so that
     overlapping chunks do not yield duplicate findings.
     """
     import numpy as np
     with wave.open(str(path), 'rb') as w:
-        if w.getnchannels() != 1 or w.getsampwidth() != 2 or w.getframerate() <= 0:
+        channels = w.getnchannels()
+        if channels not in (1, 2) or w.getsampwidth() != 2 or w.getframerate() <= 0:
             return []
         sr = w.getframerate()
         a = max(0, int(round((inner_start - absolute_start) * sr)))
@@ -132,18 +133,48 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
             w.setpos(min(a, w.getnframes()))
             pcm = np.frombuffer(w.readframes(max(0, b-a)),
                                 dtype='<i2').astype(np.float32)
-    if click_pcm.size < max(64, int(sr * .015)):
+    # A click present only in one stereo channel may vanish on mono downmix
+    # (especially with opposite polarity). Detect on original channels FIRST.
+    if click_pcm.size < channels * max(64, int(sr * .015)):
         return []
     click_start = absolute_start + click_a / sr
-    detected = detect_clicks_pcm(
-        click_pcm / 32768.0, sr, click_start,
-        absolute_start + click_b / sr)
-    clicks = [item for item in detected
-              if inner_start <= item['start'] < inner_end]
+    samples = click_pcm.reshape((-1, channels))
+    raw_candidates = []
+    for channel in range(channels):
+        found = detect_clicks_pcm(
+            samples[:, channel] / 32768.0, sr, click_start,
+            absolute_start + click_b / sr)
+        for candidate in found:
+            if inner_start <= candidate['start'] < inner_end:
+                candidate['acoustic_channel'] = channel + 1
+                raw_candidates.append(candidate)
+    # One physical pop often appears in BOTH channels. Keep only the stronger
+    # evidence when times coincide; different nearby clicks remain separate.
+    # This never conflates an unrelated narrator word error with a sound.
+    clicks = []
+    for candidate in sorted(raw_candidates, key=lambda x: (
+            x['start'], -x.get('acoustic_strength', 0))):
+        matches = [i for i, existing in enumerate(clicks)
+                   if abs(existing['start'] - candidate['start']) <= .012]
+        if not matches:
+            clicks.append(candidate)
+        else:
+            i = matches[-1]
+            current = clicks[i]
+            if ((candidate.get('confidence') == 'medium',
+                 candidate.get('acoustic_contrast', 0),
+                 candidate.get('acoustic_strength', 0)) >
+                (current.get('confidence') == 'medium',
+                 current.get('acoustic_contrast', 0),
+                 current.get('acoustic_strength', 0))):
+                clicks[i] = candidate
     if click_only:
         return clicks
-    if pcm is None or pcm.size < max(64, int(sr * .015)):
+    if pcm is None or pcm.size < channels * max(64, int(sr * .015)):
         return clicks
+    # Preserve the old mono-only behavior for non-click acoustic statistics,
+    # whose established tests and report semantics do not change here.
+    pcm = pcm.reshape((-1, channels)).mean(axis=1)
     x = pcm / 32768.0
     found = list(clicks)
     near = np.abs(pcm) >= 32600
