@@ -917,8 +917,17 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     # larger gaps are MANUAL REVIEW CANDIDATES, never proven narrator mistakes.
     first_matched_token = start + first.a
     boundary_gap = first_matched_token - cursor
+    # One missed 'не' can reverse a whole sentence. Usually 1-2 words at
+    # time-part boundaries are ASR rounding, but NEVER silently ignore a
+    # short gap containing a manuscript negation.
+    negative_words = {"не", "ни", "нет", "без"}
+    joint_short_negative = (
+        0 < boundary_gap < 3 and
+        any(normalize(w) in negative_words
+            for w in book_tokens[cursor:first_matched_token]))
     if (cursor > 0 and prev_tail_words and votes >= 2 and quality >= 0.60
-            and first.b <= 12 and 3 <= boundary_gap <= 120):
+            and first.b <= 12 and
+            ((3 <= boundary_gap <= 120) or joint_short_negative)):
         missing = book_tokens[cursor:first_matched_token]
         # Attach warning to the current part at the actual joint. The
         # neighboring words remain included as evidence for the verifier.
@@ -959,7 +968,10 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     # the per-joint cursor test above reports material gaps instead.
     # This is a listening candidate even if GigaAM cannot prove silence.
     leading_end = start + first.a
-    if (part_start <= 0.001 and cursor == 0 and leading_end >= 3
+    if (part_start <= 0.001 and cursor == 0 and leading_end >= 1
+            and (leading_end >= 3 or
+                 any(normalize(w) in negative_words
+                     for w in book_tokens[:leading_end]))
             and votes >= 1):
         missing = book_tokens[:leading_end]
         issues.append({
@@ -975,7 +987,11 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
                       "Проверить вручную: начало записи может содержать вступление, а распознавание ошибаться.",
         })
     final_cursor = start + last.a + last.size
-    if is_final_part and final_cursor < len(book_tokens)-2 and votes >= 1:
+    trailing = book_tokens[final_cursor:]
+    if (is_final_part and final_cursor < len(book_tokens)
+            and (len(trailing) >= 3 or
+                 any(normalize(w) in negative_words for w in trailing))
+            and votes >= 1):
         missing = book_tokens[final_cursor:]
         issues.append({
             "kind": "omission", "severity": "review", "confidence": "low",
