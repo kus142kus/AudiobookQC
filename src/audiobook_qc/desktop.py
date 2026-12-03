@@ -685,8 +685,7 @@ class App:
                 if issue.get('boundary_candidate'):
                     pass  # Preserve manual review of inter-part manuscript gaps.
                 elif issue.get('kind') == 'click':
-                    if issue.get('confidence') not in ('medium', 'high'):
-                        continue
+                    pass  # All possible mouth/edit clicks belong in normal view.
                 elif effective_severity(issue) != 'high':
                     continue
                 elif (job.get('report_policy') == 'dual-gigaam'
