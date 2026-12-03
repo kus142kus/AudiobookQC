@@ -91,6 +91,9 @@ class CompleteFatherReportTest(unittest.TestCase):
             ("Филемона", "Филимона"),
             ("Адриенна", "Адриэна"),
             ("полунагого", "полуногого"),
+            ("Балейнье", "Балинье"),
+            ("Балейнье", "Баленье"),
+            ("облаткой", "обладкой"),
         ]:
             with self.subTest(expected=expected, spoken=spoken):
                 item = dict(self.main[0], expected=expected, spoken=spoken)
@@ -147,7 +150,8 @@ class CompleteFatherReportTest(unittest.TestCase):
             main_text = text_tables(main_path)
             full_text = text_tables(full_path)
             for spelling in ("Габриэль", "Габриэля", "Прилат", "прилата",
-                             "Прилад", "паттер", "Родэн", "Филимона", "Адриэна"):
+                             "Прилад", "паттер", "Родэн", "Филимона",
+                             "Адриэна", "Балинье", "Баленье", "обладкой"):
                 self.assertNotIn(spelling, main_text)
             for expected, spoken in [
                 ("важность", "важная"), ("встал", "стал"),
