@@ -137,8 +137,11 @@
       'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh']}
     };
     // Never direct users to deleted hash-tag releases or unverified links.
-    // The page enables downloads only from the verified short-tag release.
+    // Switch ALL OS together. Keep the fully verified Beta 2 available
+    // until the new short-tagged Beta 3 has every OS installer and checksum.
+    // Never use arbitrary RC or hashed pre-release fallback links.
     const expectedTag='v2.0.0-beta.3';
+    const previousTag='v2.0.0-beta.2';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать DMG', 'linux-x64':'Другой Linux · .sh','linux-arm64':'Другой Linux · .sh',
       'linux-x64-deb':'Установить .deb','linux-arm64-deb':'Установить .deb'};
@@ -185,7 +188,10 @@
       }
     }
     function pick(releases,id){
-      return releases.find(r=>r.tag_name===expectedTag&&compatible(r,id));
+      const complete=tag=>releases.find(r=>r.tag_name===tag &&
+        Object.keys(models).every(platform=>compatible(r,platform)));
+      const release=complete(expectedTag)||complete(previousTag);
+      return release&&compatible(release,id)?release:null;
     }
     async function check(){
       const controller=new AbortController();
@@ -205,8 +211,9 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 3 · предварительная версия':'Проверенная Beta 3 пока не опубликована';
-        $('footer-version').textContent=mac?'версия 2.0 Beta 3':'предварительная версия';
+        const version=mac&&mac.tag_name===expectedTag?'3':'2';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta '+version+' · предварительная версия':'Проверенный комплект пока недоступен';
+        $('footer-version').textContent=mac?'версия 2.0 Beta '+version:'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
