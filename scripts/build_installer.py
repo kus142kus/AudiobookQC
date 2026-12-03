@@ -29,12 +29,12 @@ MODEL_ZIP = DIST / 'AQC-Model.zip'
 INSTALLER = ROOT / 'installer' / 'AudiobookQC.iss.in'
 GENERATED = DIST / 'AudiobookQC.generated.iss'
 MAX_ASSET = 2 * 1024**3
-RELEASE_TAG = 'v1.0.0-rc.2'
+RELEASE_TAG = 'v2.0.0-beta.1'
 REPO = 'kus142kus/AudiobookQC'
 
 
 def selected_release_tag() -> str:
-    """Immutable CI releases use a commit-specific tag, never the older RC2."""
+    """Use the source-pinned release tag; bump it deliberately for future versions."""
     tag = os.environ.get('AQC_RELEASE_TAG') or RELEASE_TAG
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', tag):
         raise ValueError(f'Invalid AQC_RELEASE_TAG: {tag!r}')
