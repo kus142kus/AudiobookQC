@@ -155,7 +155,11 @@ def match_all(truth: list[Finding], findings: list[Finding], *, tolerance: float
         if incomplete:
             raise ValueError(f'Strict text requires expected AND heard for all rows; missing {incomplete[:5]}')
     def comparable_text(value: str) -> str:
-        return ' '.join(value.casefold().replace('ё','е').split())
+        # Strict, human-verified scoring must preserve meaning-changing ё.
+        # "всё" and "все" are not interchangeable spoken words. The regular
+        # ASR alignment may tolerate spelling variants; the accuracy metric
+        # must not silently count a wrong lexical reading as a correct hit.
+        return ' '.join(value.casefold().split())
 
     edges = []
     for t in truth:
