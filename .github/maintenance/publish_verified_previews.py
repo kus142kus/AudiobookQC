@@ -136,7 +136,8 @@ def create_linux_launcher(installer: Path, binary_tar: Path, tag: str):
     ]
     installer.write_text(old.replace(marker,marker+"\n"+"\n".join(lines)),
                          encoding="utf-8")
-    sh("bash","-n",installer)
+    if os.name != "nt":
+        sh("bash","-n",installer)
     sidecar(installer)
     return signature
 
@@ -194,7 +195,8 @@ exec "$folder/AudiobookQC" "$@"
 """
     exe.write_text(script,encoding="utf-8")
     exe.chmod(0o755)
-    sh("bash","-n",exe)
+    if os.name != "nt":
+        sh("bash","-n",exe)
     desktop=root/"usr/share/applications/audiobookqc-preview.desktop"
     desktop.parent.mkdir(parents=True,exist_ok=True)
     desktop.write_text(
