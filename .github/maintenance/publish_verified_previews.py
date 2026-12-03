@@ -74,6 +74,41 @@ def verified_release():
     return release
 
 
+def already_complete(release: dict, platform: str) -> bool:
+    """Never re-download/alter a verified published platform on repeated events.
+
+    Both an owner issue and the late macOS Intel workflow_run may trigger this
+    publisher. Rebuilding the tiny Debian .deb changes creation metadata and
+    would otherwise make a needless second publication report a hash conflict.
+    An incomplete upload is NOT considered complete and must be resumed.
+    """
+    if platform not in PLATFORMS:
+        return False
+    names = {a.get("name"): a for a in release.get("assets", [])}
+    def healthy(name: str) -> bool:
+        a = names.get(name)
+        return bool(a and a.get("state") == "uploaded"
+                    and isinstance(a.get("size"), int)
+                    and 0 < a["size"] < 2 * 1024**3
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}",
+                                     a.get("digest") or ""))
+    if platform == "mac-intel":
+        pair = "AudiobookQC-Mac-Intel-PREVIEW.dmg"
+        return healthy(pair) and healthy(pair + ".sha256")
+    archive = PLATFORMS[platform][2]
+    base = archive.removesuffix(".tar.gz")
+    parts = sorted(n for n in names
+                   if isinstance(n, str) and
+                   re.fullmatch(re.escape(archive) + r"\\.part[0-9]{2}", n))
+    if not parts or len(parts) > 40:
+        return False
+    expected = [archive + f".part{i:02d}" for i in range(1,len(parts)+1)]
+    if parts != expected:
+        return False
+    primary = parts + [base + "-INSTALL.sh", base + "-Setup.deb"]
+    return all(healthy(n) and healthy(n + ".sha256") for n in primary)
+
+
 def verify_preview(platform: str) -> bool:
     job_name=PLATFORMS[platform][0]
     run=api(f"actions/runs/{PREVIEW_RUN}")
@@ -229,6 +264,9 @@ def publish(platform: str):
     if platform not in PLATFORMS:
         raise ValueError("Invalid preview platform")
     verified=verified_release()
+    if already_complete(verified,platform):
+        print("AQC_OPTIONAL_PLATFORM_ALREADY_PUBLIC",platform,flush=True)
+        return "already-published"
     if not verify_preview(platform):
         return "not-ready"
     artifact=PLATFORMS[platform][1]
