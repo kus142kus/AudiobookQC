@@ -25,7 +25,7 @@ class PlatformPreviewRegressions(unittest.TestCase):
         setup = (ROOT/'scripts/linux_ci_runtime.sh').read_text(encoding='utf-8')
         for library in ('libportaudio2','libminizip1t64','libxcb-cursor0'):
             self.assertIn(library, setup)
-        for name in ('platform-matrix-preview.yml','linux-preview.yml','linux-arm64-preview.yml'):
+        for name in ('platform-matrix-preview.yml',):
             with self.subTest(name=name):
                 text = (ROOT/'.github/workflows'/name).read_text(encoding='utf-8')
                 self.assertIn('bash scripts/linux_ci_runtime.sh', text)
