@@ -141,8 +141,6 @@ class Bridge:
                 if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
                     continue
                 if issue.get('kind') == 'click':
-                    if issue.get('confidence') not in ('medium', 'high'):
-                        continue
                     filtered.append({
                         "id": issue["id"], "start": issue.get("start", 0.0),
                         "end": issue.get("end", 0.0),
@@ -224,7 +222,6 @@ class Bridge:
                                             for x in issues),
                 "click_count": sum(
                     i.get('kind') == 'click' and
-                    i.get('confidence') in ('medium', 'high') and
                     reviews.get(i.get('id')) != 'false' for i in issues),
                 "click_rescan_status": job.get('click_rescan_status', ''),
                 "parts": parts, "issues": filtered, "all_count": len(issues),
