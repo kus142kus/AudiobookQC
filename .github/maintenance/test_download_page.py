@@ -14,15 +14,16 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertNotIn('<a class="logo" href="./">', PAGE)
 
     def test_all_version_statuses_match_single_public_release(self):
-        self.assertIn("const expectedTag='v2.0.0-beta.3';", PAGE)
+        self.assertIn("const expectedTag='v2.0.0-beta.4';", PAGE)
         self.assertNotIn("Beta 1", PAGE)
-        self.assertIn("версия 2.0 Beta 3", PAGE)
+        self.assertIn("версия 2.0 Beta 4", PAGE)
         self.assertIn("Проверенный комплект пока недоступен", PAGE)
 
     def test_readme_has_direct_release_link_not_duplicate_page_button(self):
         self.assertNotIn("Открыть страницу загрузки", README)
-        self.assertIn("https://github.com/kus142kus/AudiobookQC/releases/tag/v2.0.0-beta.3",
+        self.assertIn("https://github.com/kus142kus/AudiobookQC/releases",
                       README)
+        self.assertNotIn("releases/tag/v2.0.0-beta.4",README)
         self.assertIn("https://kus142kus.github.io/AudiobookQC/#downloads", README)
 
 

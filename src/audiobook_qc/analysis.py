@@ -54,6 +54,8 @@ def high_impact_unconfirmed(item: dict) -> bool:
     if kind == 'omission':
         return len(expected) >= 4 or has_negative
     if kind == 'replacement':
+        if fragile_negation_segmentation(' '.join(spoken), ' '.join(expected)):
+            return False
         return has_negative and not low_value_difference(
             ' '.join(spoken), ' '.join(expected))
     if kind == 'repeat':
@@ -202,6 +204,54 @@ _RUSSIAN_HOMOPHONES = {
         ("посветить", "посвятить"),
     )
 }
+# Real report 16_10 (03.12.2026): 14 false positive alerts from the
+# Gabriel name alone, plus a doubled consonant and Цы/Ци spelling. These
+# manuscript-vs-ASR orthography pairs provide NO independent evidence of a
+# narrator misreading. Do not generalize to all e/э, i/e or double letters:
+# semantic errors, proper-name mispronunciations and negations still matter.
+# Only exact observed stem/declension conventions are demoted; raw issues
+# remain in project JSON. Explicit human corrections always override this.
+_NARRATOR_ORTHOGRAPHIC_PREFIXES = (
+    ("габриель", "габриэль"),
+    ("габриеля", "габриэля"),
+    ("габриелю", "габриэлю"),
+    ("габриелем", "габриэлем"),
+    ("габриеле", "габриэле"),
+    ("аббат", "абат"),
+    ("цыбул", "цибул"),
+)
+# ASR often guesses the wrong vowel in a rare church word. Unlike the
+# orthographic pairs above, /и/ vs /е/ MAY be a real audible slip, so retain
+# these in the optional full Word journal rather than discard them.
+_ASR_VOWEL_UNCERTAINTY = {
+    frozenset(("ризницу", "резницу")),
+    frozenset(("ризница", "резница")),
+    frozenset(("ризнице", "резнице")),
+    frozenset(("ризницы", "резницы")),
+}
+# Two actual GigaAM-unconfirmed false-negation cues from chapter 16_10:
+# isolated Они / А не (word segmentation), and collapsed Без чувств /
+# Безчусно. These cannot be labelled important missed negations without
+# independent acoustic evidence. Keep in detailed journal. Do not suppress
+# genuine "не пришёл" vs "пришёл", long negated omissions, etc.
+_ASR_FRAGILE_NEGATION_SEGMENTATIONS = {
+    frozenset(("они", "а не")),
+    frozenset(("без чувств", "безчусно")),
+}
+
+
+def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
+    left, right = _word_parts(spoken), _word_parts(expected)
+    return (len(left) == len(right) == 1
+            and frozenset((left[0], right[0])) in _ASR_VOWEL_UNCERTAINTY)
+
+
+def fragile_negation_segmentation(spoken: str, expected: str) -> bool:
+    left = ' '.join(_word_parts(spoken))
+    right = ' '.join(_word_parts(expected))
+    return frozenset((left, right)) in _ASR_FRAGILE_NEGATION_SEGMENTATIONS
+
+
 _ORDINAL_STEMS = {
     1: "перв", 2: "втор", 3: "трет", 4: "четверт", 5: "пят", 6: "шест",
     7: "седьм", 8: "восьм", 9: "девят", 10: "десят", 11: "одиннадцат",
@@ -247,6 +297,15 @@ def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
         return "Различие регистра, ё/е или пунктуации"
     if {a, b} & {"не", "ни", "нет", "без"}:
         return None
+    if any((a == x and b == y) or (a == y and b == x)
+           for x, y in _NARRATOR_ORTHOGRAPHIC_PREFIXES[:5]):
+        return "Вариант написания имени: нельзя подтвердить оговорку по орфографии ASR"
+    if (a.startswith("аббат") and b == "абат" + a[5:]
+            or b.startswith("аббат") and a == "абат" + b[5:]):
+        return "Удвоенная согласная в написании не доказывает ошибку в речи"
+    if (a.startswith("цыбул") and b == "цибул" + a[5:]
+            or b.startswith("цыбул") and a == "цибул" + b[5:]):
+        return "Орфографическая разница Цы/Ци после «ц» не устанавливает оговорку"
     if frozenset((a, b)) in _RUSSIAN_HOMOPHONES:
         return "Русские омофоны: орфографическую разницу невозможно услышать"
     # 'св.' is routinely read 'святой', 'святая', 'святого' etc.
@@ -337,6 +396,7 @@ def effective_severity(issue: dict) -> str:
     if kind == 'replacement' and (
             low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
+            or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
         # Even two models can agree on spelling, a weak ending or a chapter
         # title. Keep this as review evidence, not a primary error.

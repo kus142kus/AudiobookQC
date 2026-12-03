@@ -109,9 +109,9 @@ def classify(runs: list[dict]) -> tuple[list[dict], list[dict]]:
 def clean(repo: str, *, apply: bool = False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Invalid repository")
-    data = gh(repo, "releases/tags/v2.0.0-beta.3")
+    data = gh(repo, "releases/tags/v2.0.0-beta.4")
     if (data.get("draft") is not False or
-            data.get("tag_name") != "v2.0.0-beta.3" or
+            data.get("tag_name") != "v2.0.0-beta.4" or
             data.get("prerelease") is not True):
         raise RuntimeError("Verified public Beta 2 must exist before pruning logs")
     required = ("AQC-Setup.exe", "AQC-Model.zip", "AudiobookQC-Mac.dmg")
@@ -173,7 +173,7 @@ def clean(repo: str, *, apply: bool = False):
     still_there = old_ids & {x["id"] for x in final}
     if still_there:
         raise RuntimeError(f"Old runs remain unexpectedly: {len(still_there)}")
-    if gh(repo, "releases/tags/v2.0.0-beta.3").get("draft") is not False:
+    if gh(repo, "releases/tags/v2.0.0-beta.4").get("draft") is not False:
         raise RuntimeError("Release status changed after cleanup")
     print("AQC_ACTIONS_HISTORY_CLEAN", "deleted", done,
           "remaining", len(final), flush=True)
