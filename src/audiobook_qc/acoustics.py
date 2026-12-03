@@ -56,10 +56,8 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     second[1:-1] = np.abs(data[1:-1] - .5 * (data[:-2] + data[2:]))
     # A smeared MP3 pop has high slope but may have a small second derivative
     # after 48kHz resampling; a single-sample digital click has both.
-    peak = np.maximum(
-        np.max(first.reshape(count, size), axis=1) * .6,
-        np.max(second.reshape(count, size), axis=1) * 2.0,
-    )
+    sample_novelty = np.maximum(first * .6, second * 2.0)
+    peak = np.max(sample_novelty.reshape(count, size), axis=1)
     radius = max(8, int(.035 * sr / size))
     extended = np.pad(peak, (radius, radius), mode='edge')
     background = np.median(
@@ -68,7 +66,7 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     # between syllables as well as over quiet speech.
     denominator = np.maximum(background, .00015)
     contrast = peak / denominator
-    hits = np.flatnonzero((peak >= .008) & (contrast >= 9.0))
+    hits = np.flatnonzero((peak >= .008) & (contrast >= 5.7))
     if hits.size == 0:
         return []
     # Collapse multiple frames from the same click/reverb tail, keeping
@@ -87,10 +85,13 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     found = []
     for group in groups:
         idx = max(group, key=lambda i: peak[i])
-        t = inner_start + idx * size / sr
+        # Sample-accurate peak, not the beginning of a 2.5 ms frame:
+        # important for a click exactly at the boundary between two parts.
+        offset = int(np.argmax(sample_novelty[idx*size:(idx+1)*size]))
+        t = inner_start + (idx * size + offset) / sr
         if not inner_start <= t < inner_end:
             continue
-        strong = peak[idx] >= .018 and contrast[idx] >= 12.0
+        strong = peak[idx] >= .018 and contrast[idx] >= 7.0
         finding = _issue(
             'click', t, min(inner_end, t + .12),
             'Локальный короткий импульс: возможный щелчок ртом, микрофоном '
@@ -117,14 +118,33 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
         sr = w.getframerate()
         a = max(0, int(round((inner_start - absolute_start) * sr)))
         b = min(w.getnframes(), int(round((inner_end - absolute_start) * sr)))
-        w.setpos(min(a, w.getnframes()))
-        pcm = np.frombuffer(w.readframes(max(0, b-a)), dtype='<i2').astype(np.float32)
-    if pcm.size < max(64, int(sr * .015)):
+        # Retain 60ms from the surrounding decode overlap: a click exactly
+        # on a 20-minute / 120-second cut otherwise loses its leading edge.
+        pad = max(1, int(sr * .06))
+        click_a = max(0, a - pad)
+        click_b = min(w.getnframes(), b + pad)
+        w.setpos(click_a)
+        click_pcm = np.frombuffer(w.readframes(max(0, click_b-click_a)),
+                                  dtype='<i2').astype(np.float32)
+        if click_only:
+            pcm = None
+        else:
+            w.setpos(min(a, w.getnframes()))
+            pcm = np.frombuffer(w.readframes(max(0, b-a)),
+                                dtype='<i2').astype(np.float32)
+    if click_pcm.size < max(64, int(sr * .015)):
         return []
-    x = pcm / 32768.0
-    clicks = detect_clicks_pcm(x, sr, inner_start, inner_end)
+    click_start = absolute_start + click_a / sr
+    detected = detect_clicks_pcm(
+        click_pcm / 32768.0, sr, click_start,
+        absolute_start + click_b / sr)
+    clicks = [item for item in detected
+              if inner_start <= item['start'] < inner_end]
     if click_only:
         return clicks
+    if pcm is None or pcm.size < max(64, int(sr * .015)):
+        return clicks
+    x = pcm / 32768.0
     found = list(clicks)
     near = np.abs(pcm) >= 32600
     if near.sum() >= max(20, int(x.size * .0025)):
