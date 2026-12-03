@@ -1,4 +1,4 @@
-"""Release recovery must use exact tested source and numeric GitHub draft ID."""
+"""Current release must stay safe after retiring old pinned one-off RC recovery."""
 from pathlib import Path
 import unittest
 import yaml
@@ -10,42 +10,31 @@ def workflow(name):
     return yaml.load((W/name).read_text(encoding='utf-8'),Loader=yaml.BaseLoader)
 
 class NumericReleaseContract(unittest.TestCase):
-    def test_exact_published_build_source_and_id(self):
-        obj=workflow('recover-tested-2-0-core.yml')
-        self.assertIn('push',obj['on'])
-        self.assertEqual(obj['on']['issues']['types'],['opened'])
-        self.assertIn("AQC_publish_verified_bca78adf_Mac_release",
-                      obj['jobs']['publish-tested-binaries']['if'])
+    def test_legacy_recovery_cannot_start_again_after_beta2_published(self):
+        # Historical one-off publishers pinned drafts, deleted releases and
+        # RC2 source commits. They should NEVER be present in a clean public
+        # beta.2 repository, especially the one triggered by every Pages run.
+        for obsolete in (
+            'recover-tested-2-0-core.yml',
+            'recover-ready-release.yml',
+            'publish_mac_m4_now.yml',
+            'publish_windows_rc2.yml',
+            'publish_remaining_platforms_no_rebuild.yml',
+            'linux-preview.yml',
+            'linux-arm64-preview.yml',
+        ):
+            with self.subTest(obsolete=obsolete):
+                self.assertFalse((W/obsolete).exists())
+
+    def test_release_cleanup_cannot_race_optional_platform_publisher(self):
+        obj=workflow('curate-releases.yml')
         self.assertEqual(obj['on']['workflow_run']['workflows'],
-                         ['pages build and deployment'])
-        self.assertIn("github.event.workflow_run.conclusion == 'success'",
-                      obj['jobs']['publish-tested-binaries']['if'])
-        self.assertIn("github.event_name == 'issues'",
-                      obj['jobs']['publish-tested-binaries']['if'])
+                         ['Publish AudiobookQC core automatic'])
+        self.assertIn("AQC_CURATE_VERIFIED_BETA_2",
+                      obj['jobs']['curate']['if'])
         self.assertEqual(obj['permissions']['contents'],'write')
-        job=obj['jobs']['publish-tested-binaries']
-        env=job['env']
-        self.assertEqual(env['SOURCE_SHA'],'bca78adf90c12b6b003d8d626410d52a782b571d')
-        self.assertEqual(env['CORE_RUN'],'46915512553')
-        self.assertEqual(env['RELEASE_ID'],'466608049')
-        self.assertEqual(env['TAG'],'v2.0.0-beta.'+env['SOURCE_SHA'])
-        steps='\\n'.join(str(s.get('run','')) for s in job['steps'])
-        for snippet in ('git merge-base --is-ancestor','actions/runs/$CORE_RUN',
-                        'releases/$RELEASE_ID',
-                        'scripts/check_release_assets.py --verify',
-                        'release/AQC-Setup.exe','release/AQC-Model.zip',
-                        'release/AudiobookQC-Mac.dmg',
-                        'scripts/release_draft_api.py upload',
-                        'scripts/release_draft_api.py publish',
-                        '--release-id "$RELEASE_ID"','--local release'):
-            self.assertIn(snippet,steps)
-        downloads=[s for s in job['steps'] if 'download-artifact@v4' in s.get('uses','')]
-        self.assertEqual(len(downloads),1)
-        self.assertEqual(downloads[0]['with']['run-id'],'46915512553')
-        self.assertEqual(downloads[0]['with']['pattern'],'AQC-*')
-        self.assertEqual(downloads[0]['if'],"steps.need.outputs.publish == 'true'")
-        self.assertIn("VERIFIED_RELEASE_ALREADY_PUBLIC",steps)
-        self.assertIn('draft=$(gh api',steps)
+        self.assertIn("scripts/curate_releases.py --sha",
+                      str(obj['jobs']['curate']['steps']))
 
     def test_future_publishers_carry_draft_id_across_jobs(self):
         core=(W/'publish-core.yml').read_text(encoding='utf-8')
