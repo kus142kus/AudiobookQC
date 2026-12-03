@@ -20,7 +20,7 @@ def run(rid, status="completed", conclusion="success", workflow=1):
 
 
 def release():
-    return {"tag_name":"v2.0.0-beta.2","draft":False,"prerelease":True,
+    return {"tag_name":"v2.0.0-beta.3","draft":False,"prerelease":True,
             "assets":[{"name":n,"state":"uploaded","size":80000,
                        "digest":"sha256:"+"e"*64}
                       for base in ("AQC-Setup.exe","AQC-Model.zip",
@@ -51,7 +51,7 @@ class ActionsCleanupTests(unittest.TestCase):
         calls=[]
         def fake(repo,path,method="GET"):
             calls.append((path,method))
-            if path=="releases/tags/v2.0.0-beta.2":
+            if path=="releases/tags/v2.0.0-beta.3":
                 return {**release(),"draft":True}
             raise AssertionError(path)
         with patch.object(mod,"gh",fake):
@@ -65,7 +65,7 @@ class ActionsCleanupTests(unittest.TestCase):
         rows=[run(i,workflow=1) for i in range(1,115)]
         def fake(repo,path,method="GET"):
             calls.append((path,method))
-            if path=="releases/tags/v2.0.0-beta.2":
+            if path=="releases/tags/v2.0.0-beta.3":
                 return release()
             if path=="commits/main":return {"sha":"a"*40}
             if path.startswith("actions/runs?"):
