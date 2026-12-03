@@ -38,7 +38,7 @@ def write_wav(path, x, rate=RATE):
         out.writeframes(pcm.tobytes())
 
 
-def read_segment(src, start, duration, target, *, sample_rate=16000):
+def read_segment(src, start, duration, target, *, sample_rate=16000, channels=1):
     # Test fixture source is already 48kHz PCM. Audio-only rescan must never
     # request the ASR rate of 16kHz or start a speech model.
     if sample_rate != RATE:
@@ -51,14 +51,67 @@ def read_segment(src, start, duration, target, *, sample_rate=16000):
         count = round(duration * RATE)
         wav.setpos(left)
         raw = wav.readframes(count)
+    if channels == 2:
+        pcm = np.frombuffer(raw, dtype='<i2')
+        raw = np.repeat(pcm[:, None], 2, axis=1).astype('<i2').tobytes()
     with wave.open(str(target), 'wb') as wav:
         wav.setframerate(RATE)
-        wav.setnchannels(1)
+        wav.setnchannels(channels)
         wav.setsampwidth(2)
         wav.writeframes(raw)
 
 
+def write_stereo_wav(path, left, right, rate=RATE):
+    assert len(left) == len(right)
+    pcm = (np.clip(np.stack((left, right), axis=-1), -.9999, .9999)
+           * 32767).astype('<i2')
+    with wave.open(str(path), 'wb') as output:
+        output.setnchannels(2)
+        output.setframerate(rate)
+        output.setsampwidth(2)
+        output.writeframes(pcm.tobytes())
+
+
 class ClickWaveformContract(unittest.TestCase):
+    def test_stereo_channels_retain_cancelling_or_one_sided_clicks(self):
+        voice = samples(seconds=4)
+        left = voice.copy()
+        right = voice.copy()
+        # First click is anti-phase and disappears COMPLETELY if stereo is
+        # converted to mono. Second is on one track only.
+        left[int(1.2 * RATE)] += .14
+        right[int(1.2 * RATE)] -= .14
+        left[int(2.4 * RATE)] += .12
+        self.assertFalse(detect_clicks_pcm((left + right) / 2, RATE, 0, 4)
+                         and any(abs(x['start'] - 1.2) < .02
+                                 for x in detect_clicks_pcm((left + right) / 2, RATE, 0, 4)))
+        with tempfile.TemporaryDirectory() as td:
+            audio = Path(td) / 'stereo.wav'
+            write_stereo_wav(audio, left, right)
+            found = inspect_wav(audio, 0, 0, 4, click_only=True)
+        self.assertEqual(len(found), 2, found)
+        for t in (1.2, 2.4):
+            self.assertTrue(any(abs(x['start'] - t) < .015 for x in found), found)
+
+    def test_stereo_shared_click_is_not_double_reported(self):
+        voice = samples(seconds=4)
+        voice[int(1.7 * RATE)] += .16
+        with tempfile.TemporaryDirectory() as td:
+            audio = Path(td) / 'same_click_both_tracks.wav'
+            write_stereo_wav(audio, voice, voice)
+            clicks = inspect_wav(audio, 0, 0, 4, click_only=True)
+            regular = inspect_wav(audio, 0, 0, 4)
+        self.assertEqual(len(clicks), 1, clicks)
+        self.assertEqual(sum(x['kind']=='click' for x in regular), 1)
+
+    def test_clean_stereo_does_not_invent_clicks(self):
+        voice = samples(seconds=4)
+        with tempfile.TemporaryDirectory() as td:
+            audio = Path(td) / 'clean.wav'
+            write_stereo_wav(audio, voice, voice*.8)
+            self.assertEqual(inspect_wav(audio, 0, 0, 4, click_only=True), [])
+
+
     def test_quiet_clicks_during_speech_are_detected_without_clipping(self):
         for rate in (16000, 48000):
             with self.subTest(rate=rate):
