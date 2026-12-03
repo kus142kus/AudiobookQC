@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import worker
 from .analysis import fmt_time, effective_severity, high_impact_unconfirmed
-from .report import ADVISORY_KINDS
+from .report import ADVISORY_KINDS, _acoustic_time
 from .desktop import create_project, list_projects, delete_saved_project, ClipPlayer
 from .offline import DEFAULT_MODEL, offline_environment
 
@@ -94,11 +94,12 @@ def review_clip_window(issue: dict, duration: float) -> tuple[float, float]:
     structural = bool(issue.get('boundary_candidate')
                       or issue.get('alignment_failure')
                       or issue.get('long_discrepancy'))
-    before = 16.0 if structural else 6.0
-    after = 35.0 if structural else 18.0
-    max_seconds = 150.0 if structural else 60.0
+    is_click = issue.get('kind') == 'click'
+    before = 2.5 if is_click else (16.0 if structural else 6.0)
+    after = 5.0 if is_click else (35.0 if structural else 18.0)
+    max_seconds = 12.0 if is_click else (150.0 if structural else 60.0)
     start = max(0.0, position - before)
-    end = min(length, max(position + (55.0 if structural else 28.0),
+    end = min(length, max(position + (5.0 if is_click else 55.0 if structural else 28.0),
                           finish + after), start + max_seconds)
     # A suspect exactly at the end of the source must still be reviewable.
     if end - start < 0.1:
@@ -135,7 +136,21 @@ class Bridge:
             if not uncertain:
                 # Sound-event and speculative stress hints live in the
                 # optional journal, not among narrator corrections.
-                if issue.get('kind') in ADVISORY_KINDS:
+                if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
+                    continue
+                if issue.get('kind') == 'click':
+                    if issue.get('confidence') not in ('medium', 'high'):
+                        continue
+                    filtered.append({
+                        "id": issue["id"], "start": issue.get("start", 0.0),
+                        "end": issue.get("end", 0.0),
+                        "time": _acoustic_time(issue.get("start", 0)),
+                        "kind": "click", "spoken": "Короткий импульс",
+                        "expected": "Прослушать звук",
+                        "reason": issue.get("reason", ""),
+                        "context": "", "review": reviews.get(issue["id"], "todo"),
+                        "confirmed": False,
+                    })
                     continue
                 # The normal list is the concise, high-priority queue.
                 # Previously 'verification_skip == budget' bypassed both
@@ -197,6 +212,11 @@ class Bridge:
                 "alignment_incomplete": sum(bool(x.get('alignment_failure'))
                                             and reviews.get(x.get('id')) != 'false'
                                             for x in issues),
+                "click_count": sum(
+                    i.get('kind') == 'click' and
+                    i.get('confidence') in ('medium', 'high') and
+                    reviews.get(i.get('id')) != 'false' for i in issues),
+                "click_rescan_status": job.get('click_rescan_status', ''),
                 "parts": parts, "issues": filtered, "all_count": len(issues),
                 "high_count": sum(selected_high(x) for x in issues),
                 "repeat_count": sum(x.get("kind") == 'repeat' and selected_high(x) for x in issues)}
@@ -270,6 +290,10 @@ class Bridge:
         worker.load_job(pid)
         worker.refresh_reports(pid)
         return True
+
+    def rescan_clicks(self, pid: str):
+        """Find real audio transients in a finished book without Whisper."""
+        return worker.rescan_clicks(pid)
 
     def add_missed_error(self, pid: str, position: float, spoken: str, expected: str):
         item = worker.add_manual_finding(pid, position, spoken, expected)
