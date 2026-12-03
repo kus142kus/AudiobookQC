@@ -208,9 +208,12 @@ def source_text(path: Path) -> str:
     raise ValueError("Текст должен быть DOCX или TXT")
 
 
-def cut_audio(audio: Path, start: float, seconds: float, out: Path):
+def cut_audio(audio: Path, start: float, seconds: float, out: Path, *, sample_rate: int = 16000):
+    """16kHz for ASR, 48kHz for click/noise fidelity. Always offline."""
+    if sample_rate not in (16000, 48000):
+        raise ValueError("Недопустимая частота WAV")
     cmd = [get_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", str(start),
-           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", "16000", "-ac", "1",
+           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", str(sample_rate), "-ac", "1",
            "-c:a", "pcm_s16le", str(out)]
     process = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
                              **quiet_subprocess_kwargs())
@@ -392,14 +395,43 @@ def model_worker(pid: str):
                         decode_end = min(job["duration"], finish + OVERLAP_SECONDS)
                         cut_audio(audio, decode_start, decode_end-decode_start, temp_file)
                         words = transcribe_chunk(model, temp_file, decode_start, pos, finish)
-                        acoustic = inspect_wav(temp_file, decode_start, pos, finish)
+                        # Preserve transient detail: ASR's 16kHz mono WAV is
+                        # inadequate for low-level mouth clicks or edit pops.
+                        # The second decode is local 48kHz PCM with bounded RAM.
+                        # Speech recognition still uses its original 16kHz file.
+                        if quality_on:
+                            quality_file = Path(temp) / "acoustic-48k.wav"
+                            cut_audio(audio, decode_start, decode_end-decode_start,
+                                      quality_file, sample_rate=48000)
+                            acoustic = inspect_wav(quality_file, decode_start, pos, finish)
+                        else:
+                            acoustic = inspect_wav(temp_file, decode_start, pos, finish)
                         if quality_on:
                             from .linguistics import acoustic_stress_candidates, intonation_candidates
                             acoustic.extend(detector.inspect(temp_file, decode_start, pos, finish))
                             acoustic.extend(acoustic_stress_candidates(temp_file, decode_start, pos, finish,
                                                                        words, glossary, manuscript=raw_manuscript))
                             acoustic.extend(intonation_candidates(temp_file, decode_start, pos, finish, words, raw_manuscript))
-                    chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic}
+                    chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic,
+                                  "click_detector_version":2 if quality_on else 1}
+                    write_json(chunk_path, chunk_data)
+                # A partially completed project may have cached the OLD
+                # threshold-only click results. Refresh ONLY clicks from
+                # original audio without re-running Whisper/GigaAM.
+                if (quality_on and audio.is_file()
+                        and chunk_data.get("click_detector_version") != 2):
+                    with tempfile.TemporaryDirectory(prefix="aqc-click-") as temp:
+                        quality_file = Path(temp) / "acoustic-48k.wav"
+                        decode_start = max(0, pos - OVERLAP_SECONDS)
+                        decode_end = min(job["duration"], finish + OVERLAP_SECONDS)
+                        cut_audio(audio, decode_start, decode_end-decode_start,
+                                  quality_file, sample_rate=48000)
+                        new_clicks = inspect_wav(
+                            quality_file, decode_start, pos, finish, click_only=True)
+                    chunk_data["acoustic"] = [
+                        x for x in chunk_data.get("acoustic", [])
+                        if x.get("kind") != "click"] + new_clicks
+                    chunk_data["click_detector_version"] = 2
                     write_json(chunk_path, chunk_data)
                 part_words.extend(chunk_data["words"])
                 part_acoustic.extend(chunk_data.get("acoustic", []))
@@ -631,6 +663,101 @@ def all_issues(pid: str) -> list[dict]:
         result.extend(read_json(f, {}).get("issues", []))
     result.extend(manual_issues(pid))
     return sorted(rule_applied_issues(pid, result), key=lambda x: (float(x.get('start', 0)), x.get('id', '')))
+
+
+def rescan_clicks(pid: str) -> dict:
+    """Recheck clicks in an EXISTING completed project without Whisper/GigaAM.
+
+    Reads ONLY the original private audio saved under the project and reuses
+    all textual findings. This is safe across upgrades: previous click
+    candidates are replaced by new signal-based candidates; human-reviewed
+    non-click issues are untouched. A 3-hour audiobook is scanned in 120s
+    chunks, with no hour-long PCM allocation.
+    """
+    with STATE_LOCK:
+        job = load_job(pid)
+        if pid in ACTIVE or job.get('status') != 'completed':
+            raise RuntimeError('Обновить поиск щелчков можно после завершения проверки книги.')
+        audio = job_dir(pid) / 'inputs' / job['audio_stored']
+        if not audio.is_file():
+            raise FileNotFoundError('Не найдена сохранённая аудиозапись проекта')
+        ACTIVE.add(pid)
+    discovered = 0
+    try:
+        job['click_rescan_status'] = 'running'
+        job['message'] = 'Повторный поиск щелчков: читаем оригинальный звук без распознавания речи.'
+        save_job(job)
+        for part in job['parts']:
+            if part.get('status') != 'done':
+                continue
+            part_file = job_dir(pid) / 'parts' / f"part-{part['index']:03d}.json"
+            data = read_json(part_file)
+            if not isinstance(data, dict) or not isinstance(data.get('issues'), list):
+                raise ValueError(f"Нет сохранённых результатов части {part['index']}")
+            new_clicks = []
+            cursor = float(part['start'])
+            idx = 0
+            while cursor < float(part['end']) - .01:
+                finish = min(float(part['end']), cursor + CHUNK_SECONDS)
+                decode_start = max(0.0, cursor - OVERLAP_SECONDS)
+                decode_end = min(float(job['duration']), finish + OVERLAP_SECONDS)
+                with tempfile.TemporaryDirectory(prefix='aqc-click-rescan-') as td:
+                    wav = Path(td) / 'quality-48k.wav'
+                    cut_audio(audio, decode_start, decode_end-decode_start,
+                              wav, sample_rate=48000)
+                    chunk_clicks = inspect_wav(
+                        wav, decode_start, cursor, finish, click_only=True)
+                    new_clicks.extend(chunk_clicks)
+                chunk_file = job_dir(pid) / 'chunks' / f"p{part['index']:03d}_c{idx:03d}.json"
+                cached = read_json(chunk_file)
+                if isinstance(cached, dict) and isinstance(cached.get('acoustic'), list):
+                    cached['acoustic'] = [
+                        x for x in cached['acoustic'] if x.get('kind') != 'click'
+                    ] + chunk_clicks
+                    cached['click_detector_version'] = 2
+                    write_json(chunk_file, cached)
+                cursor = finish
+                idx += 1
+                job['message'] = f'Поиск щелчков: {int(cursor//60)} из {int(job["duration"]//60)} минут.'
+                save_job(job)
+            # Preserve a listener's earlier verdict if the new detector
+            # localizes the SAME transient within 90 ms. Never use a broad
+            # text-level heuristic to migrate audio decisions.
+            reviews_path = job_dir(pid) / 'reviews.json'
+            reviews = read_json(reviews_path, {}) or {}
+            old_clicks = [x for x in data['issues'] if x.get('kind') == 'click']
+            inherited = False
+            for click in new_clicks:
+                matches = [old for old in old_clicks
+                           if abs(float(old.get('start', -1000))
+                                  - float(click['start'])) <= .09
+                           and reviews.get(old.get('id')) in ('fixed', 'false')]
+                if len(matches) == 1 and click['id'] not in reviews:
+                    reviews[click['id']] = reviews[matches[0]['id']]
+                    inherited = True
+            if inherited:
+                write_json(reviews_path, reviews)
+            issues = [x for x in data['issues'] if x.get('kind') != 'click'] + new_clicks
+            issues.sort(key=lambda i: (float(i.get('start', 0)), i.get('kind', '')))
+            data['issues'] = issues
+            write_json(part_file, data)
+            part['issue_count'] = len(issues)
+            discovered += len(new_clicks)
+        job['click_detector_version'] = 2
+        job['click_rescan_status'] = 'done'
+        job['click_candidate_count'] = discovered
+        job['message'] = f'Повторный поиск щелчков завершён: {discovered} кандидатов. Открой Word и прослушай.'
+        save_job(job)
+        refresh_reports(pid)
+        return {'click_candidates': discovered, 'message': job['message']}
+    except Exception as exc:
+        job['click_rescan_status'] = 'error'
+        job['message'] = 'Ошибка повторной проверки щелчков: ' + str(exc)
+        save_job(job)
+        raise
+    finally:
+        with STATE_LOCK:
+            ACTIVE.discard(pid)
 
 
 def refresh_reports(pid: str):

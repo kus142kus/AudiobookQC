@@ -16,7 +16,7 @@
     <header class="topbar"><div><span class="top-meta">КОРРЕКТОР АУДИОКНИГ</span></div><div class="offline-badge"><span class="dot green"></span> Без интернета и облака</div></header>
     <section id="newView" class="content">
       <div class="eyebrow">НОВЫЙ ПРОЕКТ</div><h1>Проверка озвучки</h1>
-      <p class="lead">Загрузите аудиозапись и текст книги. Найдём значимые оговорки, пропуски и повторы. Основные Word-отчёты содержат только важные замечания и подозрения на серьёзные пропуски; сомнительные случаи сохраняются отдельно.</p>
+      <p class="lead">Загрузите аудиозапись и текст книги. Найдём возможные щелчки в звуковой записи, значимые оговорки, пропуски и повторы. Щелчки с сильным акустическим сигналом появятся в основном Word с точными таймкодами; неподтверждённые догадки о словах останутся отдельно.</p>
       <div class="card upload-card">
         <h2>Исходные материалы</h2><p class="muted small">Файлы не отправляются в интернет</p>
         <div class="folder-choice"><button id="pickFolder" class="btn primary" type="button">📁 Выбрать папку с двумя файлами</button><span class="muted small">Программа сама найдёт аудио и рукопись, если каждого файла по одному.</span></div>
@@ -33,7 +33,7 @@
           <option value="maximum">Максимальная · все подходящие кандидаты</option>
         </select></div><div><label class="mini-label" for="minutes">Отчёт каждые</label><select id="minutes" class="select"><option value="5">5 минут</option><option value="10">10 минут</option><option value="20" selected>20 минут</option><option value="30">30 минут</option><option value="60">60 минут</option></select></div><button id="createBtn" class="btn primary large">Начать проверку <span>→</span></button></div>
       </div>
-      <div class="feature-grid"><div class="feature"><span>◎</span><b>Две локальные модели</b><small>Whisper Medium + GigaAM v3</small></div><div class="feature"><span>◷</span><b>Записи на несколько часов</b><small>Обработка по фрагментам</small></div><div class="feature"><span>▤</span><b>Word по каждой части</b><small>Не дожидаясь конца книги</small></div></div>
+      <div class="feature-grid"><div class="feature"><span>◎</span><b>Две локальные модели</b><small>Whisper Medium + GigaAM v3</small></div><div class="feature"><span>◷</span><b>Записи на несколько часов</b><small>Обработка по фрагментам</small></div><div class="feature"><span>▤</span><b>Word по каждой части</b><small>Щелчки и ошибки с таймкодами</small></div></div>
     </section>
     <section id="projectView" class="content hidden">
       <div class="eyebrow" id="projectEyebrow">ПРОЕКТ</div>
@@ -42,11 +42,11 @@
         <div class="card-heading"><div><h2 id="progressTitle">Ход проверки</h2><p id="progressMessage" class="muted small">—</p></div><strong id="progressPercent" class="percent">0%</strong></div>
         <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
         <div class="progress-info"><span id="progressRange">00:00 / 00:00</span><span id="progressParts">0 / 0 частей</span></div>
-        <div class="button-row"><button id="resumeBtn" class="btn primary">▶ Продолжить</button><button id="pauseBtn" class="btn secondary">Ⅱ Приостановить</button><button id="finalReportBtn" class="btn primary hidden" type="button">↓ Сохранить итоговый Word</button><button id="rebuildReportsBtn" class="btn secondary" type="button" title="Обновляет только готовые Word-отчёты, без распознавания аудио">↻ Обновить Word-отчёты</button><button id="openReportsBtn" class="btn secondary push-right">▤ Папка с отчётами</button></div>
+        <div class="button-row"><button id="resumeBtn" class="btn primary">▶ Продолжить</button><button id="pauseBtn" class="btn secondary">Ⅱ Приостановить</button><button id="finalReportBtn" class="btn primary hidden" type="button">↓ Сохранить итоговый Word</button><button id="rebuildReportsBtn" class="btn secondary" type="button" title="Обновляет только готовые Word-отчёты, без распознавания аудио">↻ Обновить Word-отчёты</button><button id="rescanClicksBtn" class="btn secondary" type="button" title="Перепроверяет щелчки в исходном аудио без повторного распознавания речи">↻ Найти щелчки заново</button><button id="openReportsBtn" class="btn secondary push-right">▤ Папка с отчётами</button></div>
       </div>
       <p class="muted small" id="verificationCoverage">Независимая сверка появится после анализа первой части.</p>
-      <div class="stat-grid"><div class="stat"><strong id="readyParts">0/0</strong><span>Готовые части</span></div><div class="stat"><strong id="issueCount">0</strong><span>Найдено кандидатов</span></div><div class="stat"><strong id="priorityCount">0</strong><span>Высокий приоритет</span></div><div class="stat"><strong id="repeatCount">0</strong><span>Возможные повторы</span></div></div>
-      <div class="section-heading"><div><h2>Отчёты по частям</h2><p>Основные Word-файлы — короткий список значимых мест для прослушивания, не доказанных ошибок диктора. Сомнительные распознавания, звуки и подсказки об ударениях сохраняются в подпапке «Дополнительно».</p></div></div>
+      <div class="stat-grid"><div class="stat"><strong id="readyParts">0/0</strong><span>Готовые части</span></div><div class="stat"><strong id="issueCount">0</strong><span>Возможные щелчки</span></div><div class="stat"><strong id="priorityCount">0</strong><span>Важные ошибки чтения</span></div><div class="stat"><strong id="repeatCount">0</strong><span>Возможные повторы</span></div></div>
+      <div class="section-heading"><div><h2>Отчёты по частям</h2><p>Основные Word-файлы сначала показывают вероятные щелчки с точными таймкодами, затем важные расхождения с рукописью. Слабые звуковые сигналы, сомнительные слова и ударения сохраняются в «Дополнительно».</p></div></div>
       <div id="partsGrid" class="parts-grid"><p class="muted">Загрузка…</p></div>
       <div class="section-heading with-action"><div><h2>Замечания</h2><p>Выберите строку, чтобы прослушать фрагмент и отметить результат.</p></div><label class="toggle"><input type="checkbox" id="showAll"><span>Показывать сомнительные</span></label></div>
       <div class="button-row" style="margin:-5px 0 15px">

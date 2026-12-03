@@ -189,7 +189,8 @@ class FullQualityWorkerTest(unittest.TestCase):
                         'reason':'Возможный кашель'}
             class Detector:
                 def inspect(self,*args,**kwargs):return [fake_event]
-            def fake_cut(audio,start,secs,out):wav(out,np.zeros(max(1,int(secs*16000))))
+            def fake_cut(audio,start,secs,out,*,sample_rate=16000):
+                wav(out,np.zeros(max(1,int(secs*16000))))
             with patch.object(worker,'ROOT',root),\
                  patch.object(worker,'load_model',return_value=object()),\
                  patch('audiobook_qc.dual_engine.load_secondary_model',return_value=object()),\
