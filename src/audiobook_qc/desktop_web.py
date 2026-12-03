@@ -134,6 +134,8 @@ class Bridge:
         filtered = []
         for issue in issues:
             if not uncertain:
+                if reviews.get(issue.get('id')) == 'false':
+                    continue
                 # Sound-event and speculative stress hints live in the
                 # optional journal, not among narrator corrections.
                 if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
@@ -170,7 +172,10 @@ class Bridge:
                       and issue.get("dual_confirmed") is not True):
                     continue
             filtered.append({"id": issue["id"], "start": issue.get("start", 0.0),
-                             "end": issue.get("end", 0.0), "time": fmt_time(issue.get("start", 0)),
+                             "end": issue.get("end", 0.0),
+                             "time": (_acoustic_time(issue.get("start", 0))
+                                      if issue.get("kind") == "click"
+                                      else fmt_time(issue.get("start", 0))),
                              "kind": issue.get("kind", "uncertain"),
                              "spoken": issue.get("spoken", ""), "expected": issue.get("expected", ""),
                              "reason": issue.get("reason", ""),
@@ -181,6 +186,11 @@ class Bridge:
                              "verification_skip": issue.get('verification_skip',''),
                              "review": reviews.get(issue["id"], "todo"),
                              "confirmed": bool(issue.get("dual_confirmed"))})
+        if not uncertain:
+            # Put the narrator's top-priority click tasks before ASR word
+            # guesses; keep time order inside each category.
+            filtered.sort(key=lambda i: (0 if i.get('kind') == 'click' else 1,
+                                         float(i.get('start', 0))))
         parts = [{"index": p["index"], "start": fmt_time(p["start"]),
                   "end": fmt_time(p["end"]), "status": p["status"],
                   "count": p.get("issue_count", 0)} for p in job.get("parts", [])]
