@@ -20,7 +20,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from .analysis import (fmt_time, effective_severity, low_value_difference,
                        close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
-                       high_impact_unconfirmed)
+                       high_impact_unconfirmed, high_impact_word_contrast)
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -488,6 +488,12 @@ def _listening_priority(item: dict) -> int:
     if kind == 'replacement':
         if low_value_difference(spoken, expected):
             return -100
+        # A true change of verbal action/person can LOOK like a mere
+        # inflection. Preserve it for listening before downgrading endings.
+        context_words = tokenize(str(item.get('before_anchor', '')) + ' ' +
+                                 str(item.get('after_anchor', '')))
+        if len(context_words) >= 2 and high_impact_word_contrast(spoken, expected):
+            return 395
         if close_inflection_candidate(spoken, expected):
             return 5
         if chapter_heading_candidate(spoken, expected):
@@ -531,9 +537,15 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         row['review'] = reviews.get(item['id'], 'todo')
         rows.append(row)
 
+    # A two-model-confirmed reading finding is already in the primary
+    # correction list. Never repeat it under "unconfirmed" just because a
+    # morphological ending also resembles an ASR uncertainty.
+    primary_ids = {row.get('id') for row in rows}
     needs_listening = []
     for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
-        if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
+        if (item.get('id') in primary_ids
+                or reviews.get(item.get('id')) == 'false'
+                or item.get('project_variant_allowed')):
             continue
         if (item.get('boundary_candidate') or item.get('alignment_failure')
             or item.get('long_discrepancy') or high_impact_unconfirmed(item) or

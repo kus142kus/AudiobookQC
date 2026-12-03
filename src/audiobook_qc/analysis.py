@@ -35,6 +35,51 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text)
 
 
+def high_impact_word_contrast(spoken: str, expected: str) -> bool:
+    """One-word changes that could invert an action, subject or question.
+
+    Never asserts the narrator erred. With independent ASR disagreement,
+    surfaces a SHORT *listening task* instead of silently burying a potential
+    change of action/tense/gender in the large full log. Normal weak-vowel,
+    doubled-consonant and orthographic contrasts remain lower priority.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = left[0], right[0]
+    if a == b or (not a.isalpha() or not b.isalpha()):
+        return False
+    if (low_value_difference(spoken, expected)
+            or asr_vowel_uncertainty(spoken, expected)
+            or asr_name_transcription_uncertainty(spoken, expected)):
+        return False
+    questions = {
+        "как", "когда", "где", "куда", "откуда", "кто", "что",
+        "зачем", "почему", "сколько", "какой", "какая", "какие",
+    }
+    if a in questions and b in questions:
+        return True
+    # Insertion/removal of a productive verbal prefix often changes the
+    # action: мог/смог, стал/встал, уйти/идти (the latter does not qualify
+    # on spelling alone). Require a complete unchanged three-letter stem.
+    prefixes = ("пере", "при", "про", "под", "раз", "вы", "за", "на",
+                "по", "от", "до", "об", "из", "в", "у", "с")
+    for longer, shorter in ((a, b), (b, a)):
+        for prefix in prefixes:
+            if (longer.startswith(prefix) and longer[len(prefix):] == shorter
+                    and len(shorter) >= 3):
+                return True
+    # A past-tense ending can change WHO did it or the number of people:
+    # сделал/сделала, сделал/сделали, прочитал/прочитали.
+    def past_form(word):
+        for suffix in ("ла", "ло", "ли", "л"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                return word[:-len(suffix)], suffix
+        return None
+    pa, pb = past_form(a), past_form(b)
+    return bool(pa and pb and pa[0] == pb[0] and pa[1] != pb[1])
+
+
 def high_impact_unconfirmed(item: dict) -> bool:
     """Surface rare serious suspects that the second model did not confirm.
 
@@ -56,8 +101,17 @@ def high_impact_unconfirmed(item: dict) -> bool:
     if kind == 'replacement':
         if fragile_negation_segmentation(' '.join(spoken), ' '.join(expected)):
             return False
-        return has_negative and not low_value_difference(
-            ' '.join(spoken), ' '.join(expected))
+        if has_negative and not low_value_difference(
+                ' '.join(spoken), ' '.join(expected)):
+            return True
+        # A missing short action prefix or changed past-tense subject matters
+        # even when GigaAM cannot confirm Whisper's hypothesis. Require
+        # manuscript context: unanchored isolated tokens are ASR noise.
+        context = tokenize(str(item.get('before_anchor', '')) + ' ' +
+                           str(item.get('after_anchor', '')))
+        return (len(context) >= 2 and
+                high_impact_word_contrast(
+                    ' '.join(spoken), ' '.join(expected)))
     if kind == 'repeat':
         return len(spoken) >= 4
     return False
@@ -589,7 +643,10 @@ def effective_severity(issue: dict) -> str:
         return 'high'
     if issue.get('project_variant_allowed'):
         return 'review'
-    if kind == 'replacement' and (
+    if kind == 'replacement' and not (
+            issue.get('dual_confirmed') and
+            high_impact_word_contrast(issue.get('spoken', ''), issue.get('expected', ''))
+        ) and (
             low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
@@ -698,15 +755,34 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     manuscript token offset, checkpointed after every completed part.
     """
     if not words:
+        # Keep the TRUE time interval. Earlier code wrote 00:00:00 for every
+        # empty later part and reused its ID whenever the manuscript cursor
+        # had not moved. Those blind spots became indistinguishable and
+        # showed the WRONG location in Word and the audio player.
+        interval_start = max(0.0, float(part_start))
+        interval_end = max(interval_start, float(
+            part_end if part_end is not None else interval_start))
         issue = {
             "kind": "uncertain", "severity": "review", "confidence": "low",
             "alignment_failure": True, "alignment_failure_reason": "no_speech_recognized",
-            "start": 0.0, "end": 0.0,
-            "spoken": "Речь не распознана", "expected": "Необходимо проверить, есть ли речь в этой части",
-            "reason": "Распознавание не вернуло слов. Это не подтверждает отсутствие ошибок: возможно, запись без речи, плохое качество или сбой модели.",
+            "start": round(interval_start, 2),
+            "end": round(interval_end, 2),
+            "spoken": "Речь не распознана",
+            "expected": "Рукопись не сверена для этого интервала",
+            "reason": (
+                "В этом интервале распознаватель не вернул слов. Это не "
+                "доказательство тишины, пропуска текста или правильного чтения. "
+                "Проверьте фрагмент на слух; точный непроверенный текст "
+                "невозможно восстановить без надёжного выравнивания."
+            ),
         }
-        issue["id"] = hashlib.sha256(f"empty|{cursor}".encode()).hexdigest()[:14]
-        return [issue], cursor, {"matched": 0, "note": "Речь не распознана: нужна ручная проверка"}
+        fingerprint = (f"empty|{cursor}|{interval_start:.2f}|"
+                       f"{interval_end:.2f}")
+        issue["id"] = hashlib.sha256(fingerprint.encode()).hexdigest()[:14]
+        return [issue], cursor, {
+            "matched": 0, "alignment_failure": True,
+            "note": "Речь не распознана: весь временной интервал требует ручной проверки"
+        }
     spoken = [w["word"] for w in words]
     source_norm = [normalize(w) for w in book_tokens]
     spoken_norm = [normalize(w) for w in spoken]
@@ -841,8 +917,17 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     # larger gaps are MANUAL REVIEW CANDIDATES, never proven narrator mistakes.
     first_matched_token = start + first.a
     boundary_gap = first_matched_token - cursor
+    # One missed 'не' can reverse a whole sentence. Usually 1-2 words at
+    # time-part boundaries are ASR rounding, but NEVER silently ignore a
+    # short gap containing a manuscript negation.
+    negative_words = {"не", "ни", "нет", "без"}
+    joint_short_negative = (
+        0 < boundary_gap < 3 and
+        any(normalize(w) in negative_words
+            for w in book_tokens[cursor:first_matched_token]))
     if (cursor > 0 and prev_tail_words and votes >= 2 and quality >= 0.60
-            and first.b <= 12 and 3 <= boundary_gap <= 120):
+            and first.b <= 12 and
+            ((3 <= boundary_gap <= 120) or joint_short_negative)):
         missing = book_tokens[cursor:first_matched_token]
         # Attach warning to the current part at the actual joint. The
         # neighboring words remain included as evidence for the verifier.
@@ -883,7 +968,10 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
     # the per-joint cursor test above reports material gaps instead.
     # This is a listening candidate even if GigaAM cannot prove silence.
     leading_end = start + first.a
-    if (part_start <= 0.001 and cursor == 0 and leading_end >= 3
+    if (part_start <= 0.001 and cursor == 0 and leading_end >= 1
+            and (leading_end >= 3 or
+                 any(normalize(w) in negative_words
+                     for w in book_tokens[:leading_end]))
             and votes >= 1):
         missing = book_tokens[:leading_end]
         issues.append({
@@ -899,7 +987,11 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
                       "Проверить вручную: начало записи может содержать вступление, а распознавание ошибаться.",
         })
     final_cursor = start + last.a + last.size
-    if is_final_part and final_cursor < len(book_tokens)-2 and votes >= 1:
+    trailing = book_tokens[final_cursor:]
+    if (is_final_part and final_cursor < len(book_tokens)
+            and (len(trailing) >= 3 or
+                 any(normalize(w) in negative_words for w in trailing))
+            and votes >= 1):
         missing = book_tokens[final_cursor:]
         issues.append({
             "kind": "omission", "severity": "review", "confidence": "low",
