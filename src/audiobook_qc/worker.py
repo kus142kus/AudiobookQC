@@ -682,7 +682,6 @@ def rescan_clicks(pid: str) -> dict:
         if not audio.is_file():
             raise FileNotFoundError('Не найдена сохранённая аудиозапись проекта')
         ACTIVE.add(pid)
-    original_message = job.get('message', '')
     discovered = 0
     try:
         job['click_rescan_status'] = 'running'
@@ -706,14 +705,15 @@ def rescan_clicks(pid: str) -> dict:
                     wav = Path(td) / 'quality-48k.wav'
                     cut_audio(audio, decode_start, decode_end-decode_start,
                               wav, sample_rate=48000)
-                    new_clicks.extend(inspect_wav(
-                        wav, decode_start, cursor, finish, click_only=True))
+                    chunk_clicks = inspect_wav(
+                        wav, decode_start, cursor, finish, click_only=True)
+                    new_clicks.extend(chunk_clicks)
                 chunk_file = job_dir(pid) / 'chunks' / f"p{part['index']:03d}_c{idx:03d}.json"
                 cached = read_json(chunk_file)
                 if isinstance(cached, dict) and isinstance(cached.get('acoustic'), list):
                     cached['acoustic'] = [
                         x for x in cached['acoustic'] if x.get('kind') != 'click'
-                    ] + new_clicks[-sum(cursor <= c['start'] < finish for c in new_clicks):]
+                    ] + chunk_clicks
                     cached['click_detector_version'] = 2
                     write_json(chunk_file, cached)
                 cursor = finish
