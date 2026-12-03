@@ -34,8 +34,9 @@ function renderProject(p){
  $('progressParts').textContent=`${done} / ${p.parts.length} частей`;
  $('readyParts').textContent=`${done}/${p.parts.length}`;
  $('verificationCoverage').textContent=(p.alignment_incomplete?`⚠ ВАЖНО: проверка неполная — ${p.alignment_incomplete} участок(ов) без надёжного сопоставления с рукописью. Откройте замечания с таймкодами и прослушайте эти места. `:'')+`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
- $('issueCount').textContent=p.all_count;$('priorityCount').textContent=p.high_count;$('repeatCount').textContent=p.repeat_count;
+ $('issueCount').textContent=p.click_count||0;$('priorityCount').textContent=p.high_count;$('repeatCount').textContent=p.repeat_count;
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
+ $('rescanClicksBtn').disabled=p.status!=='completed'||p.click_rescan_status==='running';
  $('finalReportBtn').classList.toggle('hidden',p.status!=='completed');
  $('partsGrid').innerHTML=p.parts.map(part=>`<div class="part"><div><strong>Часть ${part.index} · ${esc(part.start)}–${esc(part.end)}</strong><small class="${part.status==='done'?'state-ready':part.status==='running'?'state-progress':''}">${part.status==='done'?'✓ Готов Word-отчёт':part.status==='running'?'◷ Обрабатывается':'Ожидает проверки'}</small></div>${part.status==='done'?`<button class="btn secondary" data-report="${part.index}">↓ Word</button>`:''}</div>`).join('');
  renderIssues(p.issues);main.scrollTop=scroll;
@@ -49,7 +50,7 @@ function renderIssues(issues){
  }
  const selected=issues.find(x=>x.id===state.selected);
  $('issueDetail').classList.toggle('hidden',!selected);
- if(selected){$('selectedTime').textContent=selected.time;$('spokenText').textContent=selected.spoken||'—';$('expectedText').textContent=selected.expected||'—';$('issueReason').textContent=selected.reason||'Требует прослушивания';
+ if(selected){$('selectedTime').textContent=selected.time;$('spokenText').textContent=selected.kind==='click'?'Короткий звуковой импульс':selected.spoken||'—';$('expectedText').textContent=selected.kind==='click'?'Прослушать и определить, есть ли щелчок':selected.expected||'—';$('issueReason').textContent=selected.reason||'Требует прослушивания';
  $('issueContext').textContent=selected.context?'По рукописи: '+selected.context:'';
  $('rememberVariant').disabled=selected.kind!=='replacement';
  $('markFixed').disabled=selected.review==='fixed';$('markFalse').disabled=selected.review==='false';}
@@ -111,6 +112,17 @@ $('missingToggle').onclick=()=>{$('missingForm').classList.toggle('hidden')};
 $('missingCancel').onclick=()=>{$('missingForm').classList.add('hidden')};
 $('missingSave').onclick=saveMissing;
 $('rebuildReportsBtn').onclick=async ()=>{if(!state.id)return;try{await invoke('regenerate_reports',state.id);notify('Готовые Word-отчёты обновлены без повторного анализа аудио.');await refreshProject()}catch(err){notify(err.message||err)}};
+$('rescanClicksBtn').onclick=async()=>{
+ if(!state.id)return;
+ const btn=$('rescanClicksBtn');btn.disabled=true;btn.textContent='Поиск щелчков…';
+ try{
+   notify('Анализ звука выполняется из сохранённого оригинала. Whisper не перезапускается.');
+   const result=await invoke('rescan_clicks',state.id);
+   notify(result.message||'Поиск щелчков завершён.');
+   state.page=0;await refreshProject();
+ }catch(err){notify('Не удалось проверить щелчки: '+(err.message||err))}
+ finally{btn.textContent='↻ Найти щелчки заново';await refreshProject();}
+};
 $('playBtn').onclick=playPause; $('playerSpeed').onchange=async e=>{try{applyPlayer(await invoke('set_speed',parseFloat(e.target.value)))}catch(err){notify(err.message||err)}};$('back10').onclick=()=>seekTo((state.clip?.position||0)-10);$('forward10').onclick=()=>seekTo((state.clip?.position||0)+10);
 $('timeline').addEventListener('change',e=>seekTo(+e.target.value));
 window.addEventListener('pywebviewready',async()=>{await tick();show(state.projects.length?'project':'new');if(state.projects.length){state.id=state.projects[0].id;await openProject(state.id)}setInterval(tick,2800)});
