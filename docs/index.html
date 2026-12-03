@@ -47,6 +47,7 @@
     .alt{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:18px 22px}
     .alt+.alt{border-top:1px solid #e8edf2}
     .alt-head{display:flex;align-items:center;gap:13px;min-width:0}
+    .alt-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
     .alt-icon{width:39px;height:39px;display:grid;place-items:center;background:#f1f5f9;border-radius:11px;flex-shrink:0;font-size:20px}
     .alt strong{display:block;font-size:15px}.alt span.note{display:block;font-size:12px;color:#718397;line-height:1.4;margin-top:3px}
     .small-btn{padding:10px 15px;border:1px solid #c9dce9;color:#12639d;text-decoration:none;border-radius:9px;font-size:13px;font-weight:750;white-space:nowrap;display:inline-block}
@@ -69,7 +70,7 @@
 </head>
 <body>
   <header class="header"><div class="wrap"><nav>
-    <a class="logo" href="./"><span class="logo-icon" aria-hidden="true">◇</span> AudiobookQC</a>
+    <span class="logo" aria-label="AudiobookQC"><span class="logo-icon" aria-hidden="true">◇</span> AudiobookQC</span>
     <div class="nav-links"><a href="#downloads">Скачать</a><a href="#how">Как работает</a><a href="#help">Помощь</a></div>
   </nav></div></header>
   <div class="hero"><div class="wrap">
@@ -99,10 +100,10 @@
       <h2 id="others-title">Другие операционные системы</h2><p class="section-lead">Экспериментальные версии. Если не знаешь архитектуру своего компьютера, сначала посмотри её в настройках ОС.</p>
       <div class="alternatives">
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">⌘</div><div><strong>Mac Intel</strong><span class="note">Для старых Mac на процессоре Intel · DMG</span></div></div><a id="intel" class="small-btn" aria-disabled="true">Скачать</a></div>
-        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Для компьютеров Intel / AMD · скрипт установки</span></div></div><a id="linux-x64" class="small-btn" aria-disabled="true">Скачать</a></div>
-        <div class="linux-guide" id="guide-x64">Скачай файл установки, затем в терминале Linux выполни:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh</code><br>Файл сам скачает части приложения и проверит их контрольные суммы.</div>
-        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">Для компьютеров на ARM64 · скрипт установки</span></div></div><a id="linux-arm64" class="small-btn" aria-disabled="true">Скачать</a></div>
-        <div class="linux-guide" id="guide-arm64">Скачай файл установки, затем в терминале Linux выполни:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh</code><br>Файл сам скачает части приложения и проверит их контрольные суммы.</div>
+        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Intel / AMD · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-x64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-x64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
+        <div class="linux-guide" id="guide-x64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, открой через «Установку приложений» и запусти AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
+        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">ARM64 · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-arm64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-arm64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
+        <div class="linux-guide" id="guide-arm64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, установи как обычную программу и открой AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
       </div>
       <p class="warning">Для Windows ARM64 отдельной нативной версии нет. Возможен запуск x64-приложения через эмуляцию Windows 11 ARM64; полная совместимость пока не подтверждена.</p>
     </section>
@@ -116,7 +117,7 @@
     <section class="section" id="help"><h2>Вопросы и помощь</h2><div class="faq">
       <details><summary>Нужен ли интернет для работы?</summary><p>Для установки Windows-модели интернет нужен один раз. После установки проверка выполняется локально. Mac Apple Silicon получает модели вместе с DMG.</p></details>
       <details><summary>Mac сообщает, что приложение от неизвестного разработчика</summary><p>Проверь, что DMG скачан по этой ссылке. В macOS открой «Системные настройки → Конфиденциальность и безопасность» и найди разрешение на запуск AudiobookQC. Если система предупреждает о вредоносном ПО или повреждении файла, не отключай защиту — сообщи о проблеме.</p></details>
-      <details><summary>Почему у Linux один небольшой файл установки?</summary><p>Полный пакет Linux слишком велик для одного файла GitHub. Скрипт автоматически скачивает проверенные части. Если ты не уверен, как работать в терминале, воспользуйся помощью технического специалиста.</p></details>
+      <details><summary>Как установить на Linux?</summary><p>Для Ubuntu/Debian скачай пакет .deb и открой как обычную программу. При первом запуске из меню начнётся загрузка проверенных файлов (понадобится интернет и свободное место). Для других Linux есть один скрипт .sh, после его запуска появится ярлык. Версии для Linux пока экспериментальные.</p></details>
       <details><summary>Как сообщить об ошибке?</summary><p>Открой <a href="https://github.com/kus142kus/AudiobookQC/issues" rel="noopener noreferrer">раздел сообщений об ошибках</a>. Не прикладывай чужие рукописи или записи без разрешения правообладателя.</p></details>
     </div></section>
   </main>
@@ -131,13 +132,16 @@
       windows:{name:'AQC-Setup.exe',requires:['AQC-Model.zip']},
       intel:{name:'AudiobookQC-Mac-Intel-PREVIEW.dmg'},
       'linux-x64':{name:'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-x64-PREVIEW.tar.gz.part01']},
-      'linux-arm64':{name:'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01']}
+      'linux-arm64':{name:'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01']},
+      'linux-x64-deb':{name:'AudiobookQC-Linux-x64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh']},
+      'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh']}
     };
     // Never direct users to deleted hash-tag releases or unverified links.
     // The page enables downloads only from the verified short-tag release.
     const expectedTag='v2.0.0-beta.2';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
-      intel:'Скачать', 'linux-x64':'Скачать','linux-arm64':'Скачать'};
+      intel:'Скачать DMG', 'linux-x64':'Другой Linux · .sh','linux-arm64':'Другой Linux · .sh',
+      'linux-x64-deb':'Установить .deb','linux-arm64-deb':'Установить .deb'};
     const $=id=>document.getElementById(id);
     const validTag=tag=>/^v[0-9][A-Za-z0-9._-]{0,100}$/.test(tag);
     const url=(tag,name)=>'https://github.com/'+repo+'/releases/download/'+encodeURIComponent(tag)+'/'+encodeURIComponent(name);
@@ -201,13 +205,13 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 1 пока не опубликована';
-        $('footer-version').textContent=mac?'версия 2.0 Beta 1':'предварительная версия';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 2 пока не опубликована';
+        $('footer-version').textContent=mac?'версия 2.0 Beta 2':'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
         $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
-        $('footer-version').textContent='версия 2.0 Beta 1';
+        $('footer-version').textContent='версия 2.0 Beta 2';
       }finally{clearTimeout(timeout);}
     }
     check();
