@@ -73,6 +73,39 @@ def discover_input_pair(folder: Path) -> dict[str, str]:
     return {'audio': str(audio[0]), 'text': str(text[0])}
 
 
+def review_clip_window(issue: dict, duration: float) -> tuple[float, float]:
+    """Seek straight to useful audio context instead of decoding 3 minutes.
+
+    Ordinary word slips start six seconds before the suspect and include at
+    least 28 seconds afterwards. Whole-paragraph/boundary uncertainty keeps
+    more surrounding narration. Always clamp to the original audio duration.
+    No extra audio or transcription is fabricated.
+    """
+    import math
+    length = float(duration)
+    position = float(issue.get('start', 0))
+    finish = float(issue.get('end', position))
+    if (not all(math.isfinite(x) for x in (length, position, finish))
+            or length <= 0):
+        raise ValueError('Некорректные таймкоды аудиозаписи')
+    position = min(length, max(0.0, position))
+    finish = min(length, max(position, finish))
+    structural = bool(issue.get('boundary_candidate')
+                      or issue.get('alignment_failure')
+                      or issue.get('long_discrepancy'))
+    before = 16.0 if structural else 6.0
+    after = 35.0 if structural else 18.0
+    max_seconds = 150.0 if structural else 60.0
+    start = max(0.0, position - before)
+    end = min(length, max(position + (55.0 if structural else 28.0),
+                          finish + after), start + max_seconds)
+    # A suspect exactly at the end of the source must still be reviewable.
+    if end - start < 0.1:
+        start = max(0.0, length - min(length, 10.0))
+        end = length
+    return start, max(0.1, end - start)
+
+
 class Bridge:
     def __init__(self):
         self.window = None
@@ -285,8 +318,7 @@ class Bridge:
         issue = next((x for x in worker.all_issues(pid) if x["id"] == issue_id), None)
         if issue is None:
             raise ValueError("Замечание не найдено")
-        start = max(0.0, float(issue.get("start", 0)) - 18)
-        seconds = min(180.0, max(0.1, job["duration"] - start))
+        start, seconds = review_clip_window(issue, job["duration"])
         with self._audio_lock:
             self._stop_clip()
             wav = worker.job_dir(pid) / ("preview-" + uuid.uuid4().hex + ".wav")
