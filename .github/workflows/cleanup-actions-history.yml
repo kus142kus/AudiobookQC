@@ -35,7 +35,7 @@ jobs:
           python-version: '3.11'
       - name: Assert delete-run policy on synthetic data
         run: python -m unittest discover -s .github/maintenance -p 'test_prune_workflow_runs.py' -v
-      - name: Dry-run only and protect public Beta 2 release assets
+      - name: Dry-run only and protect public Beta 3 release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: python .github/maintenance/prune_workflow_runs.py
