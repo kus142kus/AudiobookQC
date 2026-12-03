@@ -344,6 +344,22 @@ def asr_name_transcription_uncertainty(spoken: str, expected: str) -> bool:
     # Contract only duplicated consonants, not any other edit.
     a0 = _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a)
     b0 = _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", b)
+    # Foreign surnames ending in -ейнье may be written by ASR without
+    # the glide й, and sometimes with и/е as well. This is REVIEW, not a
+    # universal pronunciation equivalence or a confirmed narrator mistake.
+    for source, recognized in ((a0, b0), (b0, a0)):
+        for i in range(1, len(source) - 1):
+            if source[i] != "й" or source[i-1] not in "еи" or source[i+1] not in "нл":
+                continue
+            shortened = source[:i] + source[i+1:]
+            if shortened == recognized:
+                return True
+            if len(shortened) == len(recognized):
+                changed = [j for j,(x,y) in enumerate(zip(shortened,recognized)) if x!=y]
+                if (len(changed)==1 and
+                        frozenset((shortened[changed[0]], recognized[changed[0]]))
+                        == frozenset(("е","и"))):
+                    return True
     if a0 == b0:
         return asr_consonant_uncertainty(spoken, expected)
     if len(a0) != len(b0):
@@ -358,6 +374,27 @@ def asr_name_transcription_uncertainty(spoken: str, expected: str) -> bool:
     return frozenset((a0[i], b0[i])) in {
         frozenset(("е", "э")), frozenset(("е", "и")),
         frozenset(("а", "о"))}
+
+
+def asr_cluster_devoicing_uncertainty(spoken: str, expected: str) -> bool:
+    """One voiced/unvoiced consonant directly before a voiceless consonant.
+
+    This often becomes the same Russian sound by assimilation (e.g. дк/тк).
+    The written distinction is still preserved in the full journal.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = left[0], right[0]
+    if len(a) != len(b) or len(a) < 6 or not a.isalpha() or not b.isalpha():
+        return False
+    changes = [i for i,(x,y) in enumerate(zip(a,b)) if x != y]
+    if len(changes) != 1:
+        return False
+    pos = changes[0]
+    return (0 < pos < len(a)-1 and a[pos+1] == b[pos+1]
+            and a[pos+1] in "кптсфшчцх"
+            and frozenset((a[pos], b[pos])) in _RUSSIAN_FINAL_DEVOICE)
 
 
 def asr_vowel_devoicing_uncertainty(spoken: str, expected: str) -> bool:
@@ -557,6 +594,7 @@ def effective_severity(issue: dict) -> str:
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_name_transcription_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
+            or asr_cluster_devoicing_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_devoicing_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_consonant_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
