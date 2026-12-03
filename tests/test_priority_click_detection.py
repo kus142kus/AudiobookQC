@@ -1,0 +1,204 @@
+"""Regression for narrator's highest-priority request: detect mouth/edit clicks.
+
+Synthetic PCM verifies signal behavior, NOT precision/recall on dad's real MP3.
+The full integration covers existing saved projects and both Word scopes.
+"""
+from pathlib import Path
+from unittest.mock import patch
+import tempfile
+import uuid
+import unittest
+import wave
+
+import numpy as np
+from docx import Document
+
+from audiobook_qc.acoustics import detect_clicks_pcm, inspect_wav
+from audiobook_qc.report import generate_report, _acoustic_time
+from audiobook_qc.desktop_web import review_clip_window, Bridge
+from audiobook_qc import worker
+
+
+RATE = 48000
+
+
+def samples(seconds=4, rate=RATE):
+    t = np.arange(int(rate * seconds)) / rate
+    # Voiced narration-like low-frequency signal (not speech recognition).
+    return (.14 * np.sin(2 * np.pi * 210 * t) +
+            .05 * np.sin(2 * np.pi * 420 * t)).astype(np.float32)
+
+
+def write_wav(path, x, rate=RATE):
+    pcm = (np.clip(x, -.9999, .9999) * 32767).astype('<i2')
+    with wave.open(str(path), 'wb') as out:
+        out.setnchannels(1)
+        out.setframerate(rate)
+        out.setsampwidth(2)
+        out.writeframes(pcm.tobytes())
+
+
+def read_segment(src, start, duration, target, *, sample_rate=16000):
+    # Test fixture source is already 48kHz PCM. Audio-only rescan must never
+    # request the ASR rate of 16kHz or start a speech model.
+    if sample_rate != RATE:
+        raise AssertionError('Click rescan unexpectedly requested ASR audio')
+    with wave.open(str(src), 'rb') as wav:
+        self_rate = wav.getframerate()
+        if self_rate != RATE:
+            raise AssertionError('Bad synthetic input')
+        left = max(0, round(start * RATE))
+        count = round(duration * RATE)
+        wav.setpos(left)
+        raw = wav.readframes(count)
+    with wave.open(str(target), 'wb') as wav:
+        wav.setframerate(RATE)
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.writeframes(raw)
+
+
+class ClickWaveformContract(unittest.TestCase):
+    def test_quiet_clicks_during_speech_are_detected_without_clipping(self):
+        for rate in (16000, 48000):
+            with self.subTest(rate=rate):
+                x = samples(seconds=4, rate=rate)
+                for pos, magnitude in ((1.2, .10), (2.3, .035)):
+                    x[int(pos * rate)] += magnitude
+                found = detect_clicks_pcm(x, rate, 0, 4)
+                self.assertEqual(len(found), 2, found)
+                self.assertTrue(all(x['kind']=='click' for x in found))
+                self.assertTrue(all(x['confidence']=='medium' for x in found))
+                for pos in (1.2, 2.3):
+                    self.assertTrue(any(abs(x['start'] - pos) <= .012
+                                        for x in found), found)
+
+    def test_encoded_pop_like_smeared_transient_detected_at_48khz(self):
+        x = samples()
+        rate = RATE
+        pos = 1.7
+        radius = int(.008 * rate)
+        t = np.arange(-radius, radius) / rate
+        pulse = .12 * np.sinc(t * 6000) * np.exp(-abs(t) * 500)
+        left = int(pos * rate) - radius
+        x[left:left+len(pulse)] += pulse.astype(np.float32)
+        found = detect_clicks_pcm(x, rate, 0, 4)
+        self.assertTrue(any(abs(i['start'] - pos) < .02 for i in found), found)
+
+    def test_normal_voice_tones_noise_and_smooth_plosive_are_not_clicks(self):
+        rng = np.random.default_rng(42)
+        x = samples(seconds=4)
+        self.assertFalse(detect_clicks_pcm(x, RATE, 0, 4))
+        noise = rng.normal(0, .009, x.size).astype(np.float32)
+        self.assertFalse(detect_clicks_pcm(noise, RATE, 0, 4))
+        burst = np.zeros_like(x)
+        n = round(.08 * RATE)
+        envelope = np.sin(np.linspace(0, np.pi, n)) ** 2
+        burst[RATE:RATE+n] = rng.normal(0, .1, n) * envelope
+        self.assertFalse(detect_clicks_pcm(burst, RATE, 0, 4))
+
+    def test_overlap_chunks_do_not_duplicate_same_click(self):
+        x = np.zeros(RATE * 4, dtype=np.float32)
+        x[int(2 * RATE)] = .14
+        with tempfile.TemporaryDirectory() as td:
+            a = Path(td)/'piece.wav'
+            write_wav(a, x)
+            first = inspect_wav(a, 0, 0, 2, click_only=True)
+            next_part = inspect_wav(a, 0, 2, 4, click_only=True)
+        self.assertFalse(first, first)
+        self.assertEqual(len(next_part), 1)
+        self.assertAlmostEqual(next_part[0]['start'], 2.0, delta=.01)
+
+    def test_centisecond_time_precision_and_short_click_player(self):
+        self.assertEqual(_acoustic_time(65.37), '00:01:05.37')
+        start, length = review_clip_window(
+            {'kind':'click','start':65.37,'end':65.49}, 200)
+        self.assertGreaterEqual(start, 62)
+        self.assertLess(length, 13)
+        self.assertLess(start, 65.37)
+
+
+class ClickWordAndOldProjectContract(unittest.TestCase):
+    def test_main_word_must_include_clicks_before_textual_candidates(self):
+        strong = {'kind':'click','id':'click-1','start':41.37,'end':41.49,
+                  'severity':'review','confidence':'medium',
+                  'reason':'Возможный короткий щелчок','spoken':'—','expected':'—'}
+        weak = dict(strong, id='click-2',start=42.2,end=42.32,confidence='low')
+        lexical = {'kind':'replacement','id':'word-1','start':50,'end':51,
+                   'expected':'вошёл','spoken':'вышел','severity':'high',
+                   'rechecked':True,'dual_checked':True,'dual_confirmed':True}
+        project={'audio_name':'book.wav','text_name':'book.docx',
+                 'report_policy':'dual-gigaam','verification_mode':'thorough',
+                 'duration':100}
+        with tempfile.TemporaryDirectory() as td:
+            main=Path(td)/'primary.docx'
+            full=Path(td)/'full.docx'
+            generate_report(main,project,[strong,weak,lexical],0,100,scope='essential')
+            generate_report(full,project,[strong,weak,lexical],0,100,scope='full')
+            d=Document(main)
+            alltext=' '.join(t.text for p in d.paragraphs for t in p.runs)
+            alltext+=' '.join(c.text for t in d.tables for r in t.rows for c in r.cells)
+            self.assertIn('ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ',alltext)
+            self.assertIn('00:00:41.37',alltext)
+            self.assertIn('вошёл',alltext)
+            self.assertEqual(sum('Возможный щелчок' in c.text
+                          for t in d.tables for r in t.rows for c in r.cells),1)
+            raw=' '.join(c.text for t in Document(full).tables
+                         for r in t.rows for c in r.cells)
+            self.assertIn('00:00:42.20',raw)
+            headings=[p.text for p in d.paragraphs]
+            self.assertLess(next(i for i,s in enumerate(headings) if 'ЩЕЛЧКИ' in s),
+                            next(i for i,s in enumerate(headings) if 'замены' in s))
+
+    def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            pid=uuid.uuid4().hex
+            base=root/'projects'/pid
+            (base/'inputs').mkdir(parents=True)
+            (base/'parts').mkdir()
+            (base/'chunks').mkdir()
+            x=samples(seconds=3)
+            x[int(.8*RATE)] += .14
+            x[int(2.2*RATE)] += .07
+            write_wav(base/'inputs'/'audio.wav',x)
+            original={'kind':'replacement','id':'word-original',
+                      'start':.5,'end':.7,'severity':'high',
+                      'expected':'шёл','spoken':'ехал',
+                      'rechecked':True,'dual_confirmed':True}
+            stale={'kind':'click','id':'old-click','start':1.4,'end':1.5,
+                   'severity':'review','confidence':'low'}
+            job={'id':pid,'audio_stored':'audio.wav','text_stored':'book.docx',
+                 'audio_name':'book.wav','text_name':'book.docx',
+                 'report_policy':'dual-gigaam','verification_mode':'thorough',
+                 'status':'completed','duration':3.0,'message':'Готово',
+                 'parts':[{'index':1,'start':0,'end':1.5,'status':'done'},
+                          {'index':2,'start':1.5,'end':3,'status':'done'}]}
+            with (patch.object(worker,'ROOT',root),
+                  patch.object(worker,'cut_audio',side_effect=read_segment),
+                  patch.object(worker,'load_model',side_effect=AssertionError('ASR must not run'))):
+                worker.save_job(job)
+                for part in job['parts']:
+                    i=part['index']
+                    worker.write_json(base/'parts'/f'part-{i:03d}.json',
+                                      {'issues': [original,stale] if i==1 else []})
+                    worker.write_json(base/'chunks'/f'p{i:03d}_c000.json',
+                                      {'start':part['start'],'end':part['end'],
+                                       'words':[],'acoustic':[stale]})
+                result=worker.rescan_clicks(pid)
+                self.assertEqual(result['click_candidates'],2)
+                all_issues=worker.all_issues(pid)
+                self.assertEqual(sum(x['kind']=='click' for x in all_issues),2)
+                self.assertTrue(any(x.get('id')=='word-original' for x in all_issues))
+                self.assertFalse(any(x.get('id')=='old-click' for x in all_issues))
+                self.assertEqual(worker.load_job(pid)['click_rescan_status'],'done')
+                self.assertTrue((base/'reports'/'Полный_отчёт.docx').exists())
+                summary=Bridge().get_project(pid)
+                self.assertEqual(summary['click_count'],2)
+                self.assertEqual(summary['issues'][0]['kind'],'click')
+                self.assertIn('.',summary['issues'][0]['time'])
+                self.assertEqual(sum('click' in x.get('kind','') for x in summary['issues']),2)
+
+
+if __name__=='__main__':
+    unittest.main()
