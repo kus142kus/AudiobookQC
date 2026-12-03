@@ -34,7 +34,7 @@ class NativeBuildQualityRegression(unittest.TestCase):
     def test_both_real_export_scopes_have_readable_heading_and_header(self):
         job={'audio_name':'book.wav','text_name':'book.docx',
              'report_policy':'dual-gigaam'}
-        for scope,label in (('essential','ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ'),
+        for scope,label in (('essential','ВАЖНЫЕ МЕСТА ДЛЯ ПРОСЛУШИВАНИЯ'),
                             ('full','Подробный журнал проверки озвучки')):
             with self.subTest(scope=scope), tempfile.TemporaryDirectory() as d:
                 target=Path(d)/'word.docx'
