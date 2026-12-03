@@ -108,7 +108,7 @@ class LinguisticTests(unittest.TestCase):
         d=glossary_lines('княги́ня\nПотёмкин\nли+са\n# комментарий\n')
         self.assertIn('княгиня',d)
         self.assertEqual(d['княгиня']['accent'],1)
-        self.assertIsNone(d['потемкин']['accent'])
+        self.assertEqual(d['потемкин']['accent'], 1)
         self.assertEqual(d['лиса']['accent'],0)
 
     def test_user_term_is_annotated_without_forced_priority(self):
