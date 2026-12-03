@@ -296,7 +296,11 @@ def classify_independent(issue: dict, second_text: str) -> dict:
         out['severity'] = 'review'
         out['reason'] = ('GigaAM распознала фразу из рукописи. Различие с Whisper '
                          'не подтверждено — вероятна ошибка первого распознавания.')
-    elif issue['kind'] == 'omission' and length_of_expected(expected) >= 3 and omission_supported(issue, second_text):
+    elif (issue['kind'] == 'omission'
+          and (length_of_expected(expected) >= 3
+               or bool({normalize(w) for w in tokenize(expected)}
+                       & {'не', 'ни', 'нет', 'без'}))
+          and omission_supported(issue, second_text)):
         out.update({'severity':'high','confidence':'medium','dual_confirmed':True,
                     'reason':'Вторая модель распознала текст перед пропуском и после него, '
                              'но не обнаружила промежуточную фразу. Обязательно послушайте участок.'})
@@ -338,15 +342,15 @@ def omission_supported(issue: dict, transcript: str) -> bool:
             if not (i+3 <= j <= i+25):
                 continue
             middle = words[i+3:j]
-            # Both anchors alone do not prove a missing sentence. ASR may
-            # paraphrase or misrecognize only a word in the middle; avoid
-            # escalating that to a confirmed *entire* omission.
-            if len(missing) == 1 and missing[0] in middle:
+            # Non-adjacent 3-word anchors around a whole other sentence
+            # cannot independently confirm a FULL deletion. A few acoustic
+            # fillers can be tolerated, but not a substantial middle span.
+            if len(middle) > 2:
                 continue
-            if len(missing) >= 2 and any(
-                    middle[k:k+2] == missing[t:t+2]
-                    for k in range(len(middle)-1)
-                    for t in range(len(missing)-1)):
+            # A recognizer that actually heard even ONE word from the
+            # allegedly missing phrase disproves the *whole* omission.
+            # Keep partial/disputed omissions as unconfirmed listening notes.
+            if set(missing).intersection(middle):
                 continue
             return True
     return False
