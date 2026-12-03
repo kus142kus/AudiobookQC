@@ -1,0 +1,45 @@
+# Owner-approved one-time reduction of old GitHub Actions run history.
+# Immutable release assets and recent diagnostic runs are explicitly preserved.
+name: AudiobookQC — clean old Actions runs
+
+on:
+  workflow_dispatch:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  actions: write
+  issues: read
+
+concurrency:
+  group: audiobookqc-actions-history
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       github.event.issue.title == 'AQC_CLEAN_OLD_ACTIONS_HISTORY' &&
+       github.event.issue.user.login == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Assert delete-run policy on synthetic data
+        run: python -m unittest discover -s .github/maintenance -p 'test_prune_workflow_runs.py' -v
+      - name: Dry-run only and protect public Beta 2 release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/maintenance/prune_workflow_runs.py
+      - name: Delete only completed obsolete runs after final audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/maintenance/prune_workflow_runs.py --apply
