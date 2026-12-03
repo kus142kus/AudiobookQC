@@ -238,10 +238,32 @@ def _reading_supported(issue: dict, phrase: str, transcript: str) -> bool:
     needle = [normalize(w) for w in tokenize(phrase)]
     if not needle or not words:
         return False
-    if len(needle) >= 2:
-        return phrase_in(phrase, transcript)
     before = [normalize(w) for w in tokenize(issue.get('before_anchor', ''))][-2:]
     after = [normalize(w) for w in tokenize(issue.get('after_anchor', ''))][:2]
+    if len(needle) >= 2:
+        # A phrase can occur elsewhere in the SAME 23-second verification
+        # crop. Treating its presence anywhere as independent confirmation
+        # creates false narrator errors, especially in repetitive prose.
+        # Generated manuscript issues retain up to four context words on both
+        # sides. Require an adjacent/nearby two-word anchor whenever present.
+        if len(before) < 2 and len(after) < 2:
+            # At the very beginning/end of a manuscript there may be no
+            # usable book anchor. Long exact phrases remain provisional
+            # corroboration; two isolated words are too easy to coincide.
+            return len(needle) >= 3 and phrase_in(phrase, transcript)
+        for i in range(len(words) - len(needle) + 1):
+            if words[i:i+len(needle)] != needle:
+                continue
+            left_ok = len(before) == 2 and any(
+                words[j:j+2] == before and 0 <= i-j-2 <= 4
+                for j in range(max(0, i-6), i-1))
+            right_start = i + len(needle)
+            right_ok = len(after) == 2 and any(
+                words[j:j+2] == after and 0 <= j-right_start <= 4
+                for j in range(right_start, min(len(words)-1, right_start+5)))
+            if left_ok or right_ok:
+                return True
+        return False
     if len(before) < 2 and len(after) < 2:
         return False
     for i, token in enumerate(words):
