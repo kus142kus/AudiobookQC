@@ -80,7 +80,7 @@
   </div></div>
   <main class="wrap">
     <section class="sheet" id="downloads" aria-labelledby="downloads-title">
-      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 1 · проверка доступности</span></div>
+      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 2 · проверка доступности</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
@@ -135,7 +135,7 @@
     };
     // Never direct users to deleted hash-tag releases or unverified links.
     // The page enables downloads only from the verified short-tag release.
-    const expectedTag='v2.0.0-beta.1';
+    const expectedTag='v2.0.0-beta.2';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать', 'linux-x64':'Скачать','linux-arm64':'Скачать'};
     const $=id=>document.getElementById(id);
@@ -201,7 +201,7 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 1 · предварительная версия':'Проверенная Beta 1 пока не опубликована';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 1 пока не опубликована';
         $('footer-version').textContent=mac?'версия 2.0 Beta 1':'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
