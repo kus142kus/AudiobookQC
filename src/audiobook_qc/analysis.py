@@ -249,10 +249,9 @@ def _asr_orthography_convention(spoken: str, expected: str) -> str | None:
     at = _one_letter_substitution(a, b, frozenset(("и", "ы")))
     if at is not None and at > 0 and a[at - 1] == "ц":
         return "Различие орфографии ци/цы после ц, не доказанная оговорка"
-    # An ASR orthographic hypothesis cannot prove the acoustic *length*
-    # of a doubled consonant (аббату/абату, колонна/колона, etc).
-    if abs(len(a) - len(b)) == 1 and _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a) == _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", b):
-        return "Удвоенная согласная в записи не доказывает ошибку диктора"
+    # Doubled consonants are NOT safe spelling equivalences: "страна" vs
+    # "странна" are two valid different words. Keep them in the complete
+    # listening journal via asr_consonant_uncertainty(), not erase them.
     # A name with Е/Э after a vowel often differs only by transcription
     # convention: Габриель/Габриэль, Мариель/Мариэль and unfamiliar names.
     # A non-name or a changed E/Э after consonant is NOT auto-equivalent.
@@ -262,6 +261,22 @@ def _asr_orthography_convention(spoken: str, expected: str) -> str | None:
             and a[at - 1] in "аеёиоуыэюя"):
         return "Вариант написания собственного имени, не доказанная оговорка"
     return None
+
+
+def asr_consonant_uncertainty(spoken: str, expected: str) -> bool:
+    """Single doubled-consonant difference: uncertain audio, NOT equivalence.
+
+    Both spellings might be real words with different meanings and stresses.
+    Never silently remove from the FULL review journal.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != len(right) or len(left) != 1:
+        return False
+    a, b = left[0], right[0]
+    return (abs(len(a) - len(b)) == 1 and min(len(a), len(b)) >= 5
+            and a.isalpha() and b.isalpha()
+            and _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a)
+                == _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", b))
 
 
 def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
@@ -278,6 +293,10 @@ def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
         return False
     a, b = left[0], right[0]
     if min(len(a), len(b)) < 7 or not a.isalpha() or not b.isalpha():
+        return False
+    # "пребывать / прибывать" and "преклонить / приклонить" differ
+    # in meaning, NOT merely in ASR's spelling of an unstressed vowel.
+    if ({a[:3], b[:3]} == {"пре", "при"}):
         return False
     for pair in (frozenset(("е", "и")), frozenset(("о", "а"))):
         at = _one_letter_substitution(a, b, pair)
@@ -431,6 +450,7 @@ def effective_severity(issue: dict) -> str:
             low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
+            or asr_consonant_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
         # Even two models can agree on spelling, a weak ending or a chapter
         # title. Keep this as review evidence, not a primary error.
