@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Callable
 
 from .analysis import (effective_severity, low_value_difference, pronunciation_equivalence,
-                       close_inflection_candidate, chapter_heading_candidate, tokenize, normalize)
+                       asr_vowel_uncertainty, close_inflection_candidate,
+                       chapter_heading_candidate, tokenize, normalize)
 from .verification import phrase_in
 from .offline import bundled_root, offline_environment
 
@@ -300,13 +301,19 @@ def classify_independent(issue: dict, second_text: str) -> dict:
                         'reason':'GigaAM не обнаружила устойчивого повтора в коротком фрагменте; '
                                  'предупреждение оставлено в полном журнале.'})
         return out
-    # Close endings are not proof of a narrator mistake even when both ASR
-    # systems return similar hypotheses; retain them for optional listening.
-    if issue['kind'] == 'replacement' and close_inflection_candidate(spoken, expected):
+    # Two text decoders agreeing on a weak vowel or close word ending does
+    # not independently prove what vowel the narrator actually pronounced.
+    # Preserve the hypothesis for listening, not for automatic rerecording.
+    if issue['kind'] == 'replacement' and (close_inflection_candidate(spoken, expected)
+                                           or asr_vowel_uncertainty(spoken, expected)):
+        vowel = asr_vowel_uncertainty(spoken, expected)
         out.update({'severity':'review', 'dual_confirmed':False,
-                    'review_reason':'near_inflection',
-                    'reason':'Похожие окончания могут быть ошибкой распознавания или реальной оговоркой. '
-                             'При требовании дословности проверьте звук вручную.'})
+                    'review_reason':'uncertain_vowel' if vowel else 'near_inflection',
+                    'reason':('Похожие гласные в безударной позиции могли быть догадкой ASR. '
+                              'Фактическое произношение не установлено; при необходимости прослушайте.'
+                              if vowel else
+                              'Похожие окончания могут быть ошибкой распознавания или реальной оговоркой. '
+                              'При требовании дословности проверьте звук вручную.')})
         return out
     heard_expected = bool(expected.strip()) and _reading_supported(issue, expected, second_text)
     heard_spoken = bool(spoken.strip()) and _reading_supported(issue, spoken, second_text)
@@ -421,6 +428,8 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
             # Meaning-changing words and structural mistakes outrank
             # uncertain Russian endings and chapter labels.
             if close_inflection_candidate(spoken, expected):
+                return 22
+            if asr_vowel_uncertainty(spoken, expected):
                 return 22
             if chapter_heading_candidate(spoken, expected):
                 return 18
