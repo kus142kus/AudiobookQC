@@ -335,7 +335,7 @@ def asr_name_transcription_uncertainty(spoken: str, expected: str) -> bool:
     if not (left[0][:1].isupper() or right[0][:1].isupper()):
         return False
     a, b = normalize(left[0]), normalize(right[0])
-    if min(len(a), len(b)) < 7 or not a.isalpha() or not b.isalpha():
+    if min(len(a), len(b)) < 5 or not a.isalpha() or not b.isalpha():
         return False
     # Contract only duplicated consonants, not any other edit.
     a0 = _RUSSIAN_CONSONANT_DOUBLE.sub(r"\1", a)
