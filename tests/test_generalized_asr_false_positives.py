@@ -70,6 +70,8 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             ("физиология", "фезиология"),
             ("поговорили", "паговорили"),
             ("побережье", "пабережье"),
+            ("мелодичный", "мялодичный"),
+            ("физиология", "фязиология"),
         ):
             with self.subTest(expected=expected, spoken=spoken):
                 self.assertFalse(low_value_difference(spoken, expected))
@@ -87,6 +89,8 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             ("когда", "как"),
             ("лиса", "леса"),
             ("пить", "петь"),
+            ("лес", "ляс"),  # a short word is NOT an orthographic artifact
+            ("сел", "сял"),
             ("не пришёл", "пришёл"),
             ("без света", "со светом"),
             ("открыл", "закрыл"),
@@ -115,6 +119,7 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             candidate("колонна", "колона", 2),
             candidate("Цыганов", "Циганов", 3),
             candidate("физиология", "фезиология", 4),
+            candidate("мелодичный", "мялодичный", 6),
             candidate("важность", "важная", 5),
         ]
         project={"audio_name":"another_book.mp3", "text_name":"another_book.docx",
@@ -130,10 +135,11 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
                 for row in table.rows for cell in row.cells)
             primary=content(main)
             detailed=content(full)
-            for spelling in ("Натаниэль", "колона", "Циганов", "фезиология"):
+            for spelling in ("Натаниэль", "колона", "Циганов", "фезиология", "мялодичный"):
                 self.assertNotIn(spelling, primary)
             self.assertIn("важность", primary)
             self.assertIn("фезиология", detailed)
+            self.assertIn("мялодичный", detailed)
             for spelling in ("Натаниэль", "Циганов"):
                 self.assertNotIn(spelling, detailed)
             self.assertIn("колона", detailed)
