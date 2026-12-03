@@ -100,6 +100,23 @@ class ReviewVisibilityTests(unittest.TestCase):
         for item in ('deferred','unconfirmed','ending','formatted','acoustic','confirmed'):
             self.assertIn(item,ids)
 
+    def test_loud_acoustic_event_stays_out_of_narrator_default_queue(self):
+        # Even if the audio detector considers a clip serious, this does not
+        # establish a narrator's misreading. The optional view retains it.
+        self.items.extend([
+            candidate('clipping-high','—','хрип',kind='clipping',
+                      severity='high',confirmed=False),
+            candidate('stress-high','замо́к','замок',kind='stress',
+                      severity='high',confirmed=False),
+        ])
+        normal=self.project(False)
+        detailed=self.project(True)
+        self.assertNotIn('clipping-high',{x['id'] for x in normal['issues']})
+        self.assertNotIn('stress-high',{x['id'] for x in normal['issues']})
+        self.assertIn('clipping-high',{x['id'] for x in detailed['issues']})
+        self.assertIn('stress-high',{x['id'] for x in detailed['issues']})
+        self.assertEqual(normal['high_count'],2)
+
     def test_part_high_priority_count_matches_validated_severity(self):
         self.assertEqual(count_high_priority(self.items,'dual-gigaam'),3)
         # Raw part counters still include 'rejected' before the listener's
