@@ -11,11 +11,9 @@ on:
         description: 'Optional previously tested 40-digit source SHA for safe release recovery'
         required: false
         type: string
-  workflow_run:
-    # The second successful source-matched workflow finishes the release.
-    # This avoids racing a Linux/Intel preview against an unfinished Mac build.
-    workflows: ['Audiobook QC - additional platforms PREVIEW', 'Audiobook QC 1.0 RC - offline release assets']
-    types: [completed]
+  # Kept for explicit disaster recovery only. Automatic optional publication
+  # is handled by publish-verified-previews.yml after the primary core release
+  # and platform-specific offline inference tests succeed.
 
 permissions:
   contents: write
