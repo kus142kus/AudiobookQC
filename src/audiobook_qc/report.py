@@ -19,7 +19,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 from .analysis import (fmt_time, effective_severity, low_value_difference,
-                       close_inflection_candidate, chapter_heading_candidate, tokenize, normalize)
+                       close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
+                       high_impact_unconfirmed)
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -501,7 +502,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
             continue
         if (item.get('boundary_candidate') or item.get('alignment_failure')
-            or item.get('long_discrepancy') or
+            or item.get('long_discrepancy') or high_impact_unconfirmed(item) or
             (item.get('kind') == 'replacement' and
              close_inflection_candidate(item.get('spoken',''), item.get('expected','')) and
              item.get('dual_checked')) or
