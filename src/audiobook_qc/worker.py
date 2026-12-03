@@ -208,9 +208,12 @@ def source_text(path: Path) -> str:
     raise ValueError("Текст должен быть DOCX или TXT")
 
 
-def cut_audio(audio: Path, start: float, seconds: float, out: Path):
+def cut_audio(audio: Path, start: float, seconds: float, out: Path, *, sample_rate: int = 16000):
+    """16kHz for ASR, 48kHz for click/noise fidelity. Always offline."""
+    if sample_rate not in (16000, 48000):
+        raise ValueError("Недопустимая частота WAV")
     cmd = [get_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", str(start),
-           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", "16000", "-ac", "1",
+           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", str(sample_rate), "-ac", "1",
            "-c:a", "pcm_s16le", str(out)]
     process = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
                              **quiet_subprocess_kwargs())
@@ -392,14 +395,42 @@ def model_worker(pid: str):
                         decode_end = min(job["duration"], finish + OVERLAP_SECONDS)
                         cut_audio(audio, decode_start, decode_end-decode_start, temp_file)
                         words = transcribe_chunk(model, temp_file, decode_start, pos, finish)
-                        acoustic = inspect_wav(temp_file, decode_start, pos, finish)
+                        # Preserve transient detail: ASR's 16kHz mono WAV is
+                        # inadequate for low-level mouth clicks or edit pops.
+                        # The second decode is local 48kHz PCM with bounded RAM.
+                        # Speech recognition still uses its original 16kHz file.
+                        if quality_on:
+                            quality_file = Path(temp) / "acoustic-48k.wav"
+                            cut_audio(audio, decode_start, decode_end-decode_start,
+                                      quality_file, sample_rate=48000)
+                            acoustic = inspect_wav(quality_file, decode_start, pos, finish)
+                        else:
+                            acoustic = inspect_wav(temp_file, decode_start, pos, finish)
                         if quality_on:
                             from .linguistics import acoustic_stress_candidates, intonation_candidates
                             acoustic.extend(detector.inspect(temp_file, decode_start, pos, finish))
                             acoustic.extend(acoustic_stress_candidates(temp_file, decode_start, pos, finish,
                                                                        words, glossary, manuscript=raw_manuscript))
                             acoustic.extend(intonation_candidates(temp_file, decode_start, pos, finish, words, raw_manuscript))
-                    chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic}
+                    chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic,
+                                  "click_detector_version":2 if quality_on else 1}
+                    write_json(chunk_path, chunk_data)
+                # A partially completed project may have cached the OLD
+                # threshold-only click results. Refresh ONLY clicks from
+                # original audio without re-running Whisper/GigaAM.
+                if (quality_on and chunk_data.get("click_detector_version") != 2):
+                    with tempfile.TemporaryDirectory(prefix="aqc-click-") as temp:
+                        quality_file = Path(temp) / "acoustic-48k.wav"
+                        decode_start = max(0, pos - OVERLAP_SECONDS)
+                        decode_end = min(job["duration"], finish + OVERLAP_SECONDS)
+                        cut_audio(audio, decode_start, decode_end-decode_start,
+                                  quality_file, sample_rate=48000)
+                        new_clicks = inspect_wav(
+                            quality_file, decode_start, pos, finish, click_only=True)
+                    chunk_data["acoustic"] = [
+                        x for x in chunk_data.get("acoustic", [])
+                        if x.get("kind") != "click"] + new_clicks
+                    chunk_data["click_detector_version"] = 2
                     write_json(chunk_path, chunk_data)
                 part_words.extend(chunk_data["words"])
                 part_acoustic.extend(chunk_data.get("acoustic", []))
