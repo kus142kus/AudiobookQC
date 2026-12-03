@@ -106,10 +106,10 @@ class ReleaseCurationTests(unittest.TestCase):
         build = (root / ".github/workflows/build.yml").read_text("utf-8")
         core = (root / ".github/workflows/publish-core.yml").read_text("utf-8")
         whole = (root / ".github/workflows/publish-all-platforms.yml").read_text("utf-8")
-        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.6'", installer)
-        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.6"), 2)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.6", core)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.6", whole)
+        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.7'", installer)
+        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.7"), 2)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.7", core)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.7", whole)
         self.assertNotIn("AQC_RELEASE_TAG: v2.0.0-beta.${{", build)
 
 
