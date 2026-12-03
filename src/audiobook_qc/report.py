@@ -488,6 +488,12 @@ def _listening_priority(item: dict) -> int:
     if kind == 'replacement':
         if low_value_difference(spoken, expected):
             return -100
+        # A true change of verbal action/person can LOOK like a mere
+        # inflection. Preserve it for listening before downgrading endings.
+        context_words = tokenize(str(item.get('before_anchor', '')) + ' ' +
+                                 str(item.get('after_anchor', '')))
+        if len(context_words) >= 2 and high_impact_word_contrast(spoken, expected):
+            return 395
         if close_inflection_candidate(spoken, expected):
             return 5
         if chapter_heading_candidate(spoken, expected):
@@ -495,10 +501,6 @@ def _listening_priority(item: dict) -> int:
         words = {normalize(w) for w in tokenize(spoken + ' ' + expected)}
         if words & {'не', 'ни', 'нет', 'без'}:
             return 390
-        if high_impact_word_contrast(spoken, expected):
-            # A serious ONE-word change remains only a listening hypothesis
-            # when two speech models disagree; cap via essential review queue.
-            return 395
         return 200 + min(30, len(tokenize(expected)))
     if kind == 'extra':
         return 120 + min(30, len(tokenize(spoken)))
