@@ -26,11 +26,11 @@ class BetaReleaseTests(unittest.TestCase):
     def test_all_builds_and_publishers_use_same_v2_source_tag(self):
         expected={
             '.github/workflows/build.yml':
-                'v2.0.0-beta.${{ github.sha }}',
+                'v2.0.0-beta.1',
             '.github/workflows/publish-core.yml':
-                'v2.0.0-beta.${{ github.event.workflow_run.head_sha }}',
+                'v2.0.0-beta.1',
             '.github/workflows/publish-all-platforms.yml':
-                'v2.0.0-beta.${{ needs.resolve.outputs.source_sha }}',
+                'v2.0.0-beta.1',
         }
         for path,tag in expected.items():
             with self.subTest(path=path):
