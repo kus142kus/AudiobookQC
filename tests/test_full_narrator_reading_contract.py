@@ -14,6 +14,8 @@ from audiobook_qc.analysis import (
     low_value_difference,
 )
 from audiobook_qc.report import generate_report, _listening_priority
+from audiobook_qc.analysis import effective_severity
+from audiobook_qc.dual_engine import classify_independent
 
 
 def text_of(doc):
@@ -110,6 +112,23 @@ class ShortSemanticsContract(unittest.TestCase):
                     high_impact_word_contrast(spoken, expected))
                 self.assertFalse(high_impact_unconfirmed(
                     self.issue(spoken, expected)))
+
+    def test_confirmed_verb_gender_change_survives_second_model_filter(self):
+        issue = self.issue('прочитала', 'прочитали')
+        checked = classify_independent(
+            issue, 'но потом человек прочитала и снова сказал')
+        self.assertTrue(checked.get('dual_confirmed'), checked)
+        self.assertEqual(effective_severity(checked), 'high')
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)/'important.docx'
+            generate_report(out, {
+                'audio_name': 'book.mp3', 'text_name': 'book.docx',
+                'report_policy': 'dual-gigaam'
+            }, [checked], 0, 120, scope='essential')
+            body = text_of(Document(out))
+            self.assertIn('прочитала', body)
+            self.assertIn('прочитали', body)
+            self.assertIn('Кандидаты: замены, пропуски и повторы', body)
 
     def test_primary_word_distinguishes_unverified_semantic_from_proven(self):
         important = self.issue('мог','смог')
