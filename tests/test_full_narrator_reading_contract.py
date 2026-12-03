@@ -54,7 +54,6 @@ class UnalignedRecordingContract(unittest.TestCase):
             self.assertIn('Речь не распознана', body)
             self.assertIn('Рукопись не сверена', body)
             self.assertIn('проверка неполная', body)
-            self.assertNotIn('По выбранным критериям серьёзных кандидатов нет. Это НЕ гарантирует отсутствия ошибок.\n', '')
 
     def test_empty_initial_part_also_reports_correct_range(self):
         issues, _, _ = compare(
@@ -129,6 +128,12 @@ class ShortSemanticsContract(unittest.TestCase):
             self.assertIn('прочитала', body)
             self.assertIn('прочитали', body)
             self.assertIn('Кандидаты: замены, пропуски и повторы', body)
+            # Confirmed word errors must NOT also be listed as uncertain
+            # "soft ending" candidates in the very same correction sheet.
+            count = sum('прочитала' in cell.text
+                        for table in Document(out).tables
+                        for row in table.rows for cell in row.cells)
+            self.assertEqual(count, 1)
 
     def test_primary_word_distinguishes_unverified_semantic_from_proven(self):
         important = self.issue('мог','смог')
