@@ -37,7 +37,7 @@ class NumericReleaseContract(unittest.TestCase):
                       str(obj['jobs']['curate']['steps']))
         self.assertIn("DEFER_CURATION_UNTIL_MAC_WINDOWS_INTEL_LINUX_ALL_VERIFIED",
                       (W/'curate-releases.yml').read_text(encoding='utf-8'))
-        self.assertIn("AQC_CURATE_VERIFIED_BETA_2",
+        self.assertIn("AQC_CURATE_VERIFIED_BETA_3",
                       obj['jobs']['curate']['if'])
         self.assertEqual(obj['permissions']['contents'],'write')
         self.assertIn("scripts/curate_releases.py --sha",
