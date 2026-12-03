@@ -92,8 +92,14 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
         if not inner_start <= t < inner_end:
             continue
         strong = peak[idx] >= .018 and contrast[idx] >= 7.0
+        # Never ROUND a near-boundary click FORWARD into the next chunk.
+        # The downstream per-chunk owner check is half-open [start,end):
+        # t=119.997 must remain 119.99, rather than become 120.00 and
+        # disappear from both chunks. Keep centisecond precision in Word.
+        from math import floor
+        owner_time = floor((t + 1e-8) * 100) / 100
         finding = _issue(
-            'click', t, min(inner_end, t + .12),
+            'click', owner_time, min(inner_end, t + .12),
             'Локальный короткий импульс: возможный щелчок ртом, микрофоном '
             'или монтажный артефакт. Сверьте прослушиванием в наушниках.',
             confidence='medium' if strong else 'low')
