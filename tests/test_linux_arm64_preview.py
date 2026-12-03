@@ -1,4 +1,4 @@
-"""Ensure an opt-in architecture-specific experiment can't change stable release."""
+"""Ensure native ARM preview cannot silently change the tested Mac/Windows core."""
 import unittest
 from pathlib import Path
 import yaml
@@ -7,16 +7,20 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class ArmPreviewSafety(unittest.TestCase):
     def test_opt_in_aarch64_runner_is_not_publication(self):
-        path=ROOT/'.github/workflows/linux-arm64-preview.yml'
+        path=ROOT/'.github/workflows/platform-matrix-preview.yml'
         text=path.read_text('utf-8')
         self.assertIn('workflow_dispatch:',text)
-        self.assertNotIn('branches: [main]',text)
-        self.assertIn('runs-on: ubuntu-24.04-arm',text)
-        self.assertIn('test "$(uname -m)" = aarch64',text)
+        self.assertIn('branches: [main]',text)
+        self.assertIn('target: Linux-ARM64',text)
+        self.assertIn('machine: aarch64',text)
+        self.assertIn('fail-fast: false',text)
+        self.assertIn('runner: ubuntu-24.04-arm',text)
+        self.assertIn('test "$(uname -m)" = "${{ matrix.machine }}"',text)
         self.assertIn('xvfb-run -a python scripts/check_bundle.py',text)
-        self.assertIn('AQC-Linux-ARM64-PREVIEW',text)
+        self.assertIn('name: AQC-${{ matrix.target }}-PREVIEW',text)
         self.assertNotIn('softprops/action-gh-release',text)
-        self.assertNotIn('publish_beta:',text)
+        self.assertNotIn('gh release upload',text)
+        self.assertNotIn('contents: write',text)
         self.assertIsInstance(yaml.safe_load(text),dict)
 
     def test_main_workflow_is_unchanged_in_public_platform_scope(self):
