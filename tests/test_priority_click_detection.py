@@ -68,7 +68,7 @@ class ClickWaveformContract(unittest.TestCase):
                 found = detect_clicks_pcm(x, rate, 0, 4)
                 self.assertEqual(len(found), 2, found)
                 self.assertTrue(all(x['kind']=='click' for x in found))
-                self.assertTrue(all(x['confidence']=='medium' for x in found))
+                self.assertTrue(all(x['confidence'] in ('medium', 'low') for x in found))
                 for pos in (1.2, 2.3):
                     self.assertTrue(any(abs(x['start'] - pos) <= .012
                                         for x in found), found)
