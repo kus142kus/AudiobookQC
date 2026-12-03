@@ -72,6 +72,28 @@ class ReviewVisibilityTests(unittest.TestCase):
         full=self.project(True)
         self.assertIn('unmatched',{x['id'] for x in full['issues']})
 
+    def test_uncertain_negation_and_long_omission_are_visible_but_not_confirmed(self):
+        self.items.extend([
+            candidate('critical-negation','не приехал','приехал',
+                      confirmed=False,kind='replacement',severity='review',
+                      dual_checked=True),
+            candidate('critical-omission','вместо этого герой открыл соседнюю дверь','—',
+                      confirmed=False,kind='omission',severity='review',
+                      dual_checked=True),
+            candidate('unimportant','несчастий','несчастья',
+                      confirmed=False,kind='replacement',severity='review',
+                      dual_checked=True)
+        ])
+        result=self.project(False)
+        ids={item['id'] for item in result['issues']}
+        self.assertIn('critical-negation',ids)
+        self.assertIn('critical-omission',ids)
+        self.assertNotIn('unimportant',ids)
+        for item in result['issues']:
+            if item['id'] in ('critical-negation','critical-omission'):
+                self.assertFalse(item['confirmed'])
+        self.assertEqual(result['high_count'],2)
+
     def test_optional_full_view_keeps_unchecked_and_acoustics(self):
         result=self.project(True)
         ids={i['id'] for i in result['issues']}

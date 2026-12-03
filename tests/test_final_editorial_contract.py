@@ -77,6 +77,34 @@ class FinalEditorialContract(unittest.TestCase):
             self.assertIn('не являются установленным браком',all_)
             self.assertLess(len(one),len(all_))
 
+    def test_unconfirmed_critical_negation_and_sentence_stay_in_short_word(self):
+        # A skeptical second ASR must never lead to a FALSE "all clear" on
+        # lost 'не' / a whole sentence. These remain unconfirmed LISTENING
+        # tasks, not proven mistakes in the primary correction table.
+        findings=[
+            self.item('negative','replacement','не приехал','приехал',95,
+                      dual_checked=True,dual_confirmed=False,severity='review'),
+            self.item('sentence','omission','всё было намного сложнее чем казалось','—',
+                      110,dual_checked=True,dual_confirmed=False,severity='review'),
+            self.item('trivial','replacement','несчастья','несчастий',155,
+                      dual_checked=True,dual_confirmed=False,severity='review'),
+            self.item('ordinary','replacement','улица','дом',160,
+                      dual_checked=True,dual_confirmed=False,severity='review'),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'essential.docx'
+            generate_report(out,{'audio_name':'speech.mp3','text_name':'book.docx',
+                                'report_policy':'dual-gigaam'},findings,0,180,
+                            scope='essential')
+            content=doc_text(out)
+            self.assertIn('не приехал',content)
+            self.assertIn('всё было намного сложнее чем казалось',content)
+            self.assertIn('00:01:35',content)
+            self.assertIn('00:01:50',content)
+            self.assertIn('неподтверждённые участки',content.lower())
+            self.assertNotIn('несчастий',content)
+            self.assertNotIn('улица',content)
+
     def test_still_preserves_original_including_manually_added_short_finding(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'essential.docx'
