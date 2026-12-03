@@ -35,6 +35,32 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text)
 
 
+def high_impact_unconfirmed(item: dict) -> bool:
+    """Surface rare serious suspects that the second model did not confirm.
+
+    The father's MAIN queue must not silently lose a potentially omitted
+    negative or an entire sentence because one ASR decoder disagreed.
+    This is a LISTENING task, never an automatically established mistake.
+    Ordinary short substitutions and similar Russian endings remain in the
+    optional detailed journal so the editor is not overwhelmed.
+    """
+    if item.get('dual_confirmed') is True or item.get('dual_checked') is not True:
+        return False
+    kind = item.get('kind')
+    expected = tokenize(str(item.get('expected', '')))
+    spoken = tokenize(str(item.get('spoken', '')))
+    negatives = {'не', 'ни', 'нет', 'без'}
+    has_negative = bool({normalize(w) for w in expected + spoken} & negatives)
+    if kind == 'omission':
+        return len(expected) >= 4 or has_negative
+    if kind == 'replacement':
+        return has_negative and not low_value_difference(
+            ' '.join(spoken), ' '.join(expected))
+    if kind == 'repeat':
+        return len(spoken) >= 4
+    return False
+
+
 def fmt_time(seconds: float) -> str:
     sec = max(0, int(seconds))
     return f"{sec // 3600:02}:{(sec % 3600) // 60:02}:{sec % 60:02}"
