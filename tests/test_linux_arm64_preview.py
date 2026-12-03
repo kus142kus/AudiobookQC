@@ -1,4 +1,4 @@
-"""Ensure an opt-in architecture-specific experiment can't change stable release."""
+"""Ensure native ARM preview cannot silently change the tested Mac/Windows core."""
 import unittest
 from pathlib import Path
 import yaml
@@ -15,10 +15,9 @@ class ArmPreviewSafety(unittest.TestCase):
         self.assertIn('machine: aarch64',text)
         self.assertIn('fail-fast: false',text)
         self.assertIn('runner: ubuntu-24.04-arm',text)
-        self.assertIn('test "$(uname -m)" = aarch64',text)
+        self.assertIn('test "$(uname -m)" = "${{ matrix.machine }}"',text)
         self.assertIn('xvfb-run -a python scripts/check_bundle.py',text)
         self.assertIn('AQC-Linux-ARM64-PREVIEW',text)
-        self.assertNotIn('softprops/action-gh-release',text)
         self.assertNotIn('softprops/action-gh-release',text)
         self.assertNotIn('gh release upload',text)
         self.assertNotIn('contents: write',text)
