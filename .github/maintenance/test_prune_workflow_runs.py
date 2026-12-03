@@ -69,7 +69,7 @@ class ActionsCleanupTests(unittest.TestCase):
                 return release()
             if path=="commits/main":return {"sha":"a"*40}
             if path.startswith("actions/runs?"):
-                return {"workflow_runs":rows if "page=1" in path else [],
+                return {"workflow_runs":rows[:100] if path.endswith("&page=1") else rows[100:],
                         "total_count":len(rows)}
             raise AssertionError((path,method))
         with patch.object(mod,"gh",fake):
