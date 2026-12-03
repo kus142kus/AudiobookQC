@@ -66,7 +66,7 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     # between syllables as well as over quiet speech.
     denominator = np.maximum(background, .00015)
     contrast = peak / denominator
-    hits = np.flatnonzero((peak >= .008) & (contrast >= 5.7))
+    hits = np.flatnonzero((peak >= .008) & (contrast >= 3.7))
     if hits.size == 0:
         return []
     # Collapse multiple frames from the same click/reverb tail, keeping
