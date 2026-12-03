@@ -720,6 +720,23 @@ def rescan_clicks(pid: str) -> dict:
                 idx += 1
                 job['message'] = f'Поиск щелчков: {int(cursor//60)} из {int(job["duration"]//60)} минут.'
                 save_job(job)
+            # Preserve a listener's earlier verdict if the new detector
+            # localizes the SAME transient within 90 ms. Never use a broad
+            # text-level heuristic to migrate audio decisions.
+            reviews_path = job_dir(pid) / 'reviews.json'
+            reviews = read_json(reviews_path, {}) or {}
+            old_clicks = [x for x in data['issues'] if x.get('kind') == 'click']
+            inherited = False
+            for click in new_clicks:
+                matches = [old for old in old_clicks
+                           if abs(float(old.get('start', -1000))
+                                  - float(click['start'])) <= .09
+                           and reviews.get(old.get('id')) in ('fixed', 'false')]
+                if len(matches) == 1 and click['id'] not in reviews:
+                    reviews[click['id']] = reviews[matches[0]['id']]
+                    inherited = True
+            if inherited:
+                write_json(reviews_path, reviews)
             issues = [x for x in data['issues'] if x.get('kind') != 'click'] + new_clicks
             issues.sort(key=lambda i: (float(i.get('start', 0)), i.get('kind', '')))
             data['issues'] = issues
