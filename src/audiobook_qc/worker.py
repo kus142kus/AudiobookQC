@@ -208,13 +208,14 @@ def source_text(path: Path) -> str:
     raise ValueError("Текст должен быть DOCX или TXT")
 
 
-def cut_audio(audio: Path, start: float, seconds: float, out: Path, *, sample_rate: int = 16000):
-    """16kHz for ASR, 48kHz for click/noise fidelity. Always offline."""
-    if sample_rate not in (16000, 48000):
-        raise ValueError("Недопустимая частота WAV")
+def cut_audio(audio: Path, start: float, seconds: float, out: Path, *,
+              sample_rate: int = 16000, channels: int = 1):
+    """16kHz mono for ASR; 48kHz stereo for sound defects. Offline only."""
+    if sample_rate not in (16000, 48000) or channels not in (1, 2):
+        raise ValueError("Недопустимая частота или число каналов WAV")
     cmd = [get_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", str(start),
-           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", str(sample_rate), "-ac", "1",
-           "-c:a", "pcm_s16le", str(out)]
+           "-i", str(audio), "-t", str(seconds), "-vn", "-ar", str(sample_rate),
+           "-ac", str(channels), "-c:a", "pcm_s16le", str(out)]
     process = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180,
                              **quiet_subprocess_kwargs())
     if process.returncode:
@@ -402,7 +403,7 @@ def model_worker(pid: str):
                         if quality_on:
                             quality_file = Path(temp) / "acoustic-48k.wav"
                             cut_audio(audio, decode_start, decode_end-decode_start,
-                                      quality_file, sample_rate=48000)
+                                      quality_file, sample_rate=48000, channels=2)
                             acoustic = inspect_wav(quality_file, decode_start, pos, finish)
                         else:
                             acoustic = inspect_wav(temp_file, decode_start, pos, finish)
@@ -425,7 +426,7 @@ def model_worker(pid: str):
                         decode_start = max(0, pos - OVERLAP_SECONDS)
                         decode_end = min(job["duration"], finish + OVERLAP_SECONDS)
                         cut_audio(audio, decode_start, decode_end-decode_start,
-                                  quality_file, sample_rate=48000)
+                                  quality_file, sample_rate=48000, channels=2)
                         new_clicks = inspect_wav(
                             quality_file, decode_start, pos, finish, click_only=True)
                     chunk_data["acoustic"] = [
@@ -704,7 +705,7 @@ def rescan_clicks(pid: str) -> dict:
                 with tempfile.TemporaryDirectory(prefix='aqc-click-rescan-') as td:
                     wav = Path(td) / 'quality-48k.wav'
                     cut_audio(audio, decode_start, decode_end-decode_start,
-                              wav, sample_rate=48000)
+                              wav, sample_rate=48000, channels=2)
                     chunk_clicks = inspect_wav(
                         wav, decode_start, cursor, finish, click_only=True)
                     new_clicks.extend(chunk_clicks)
