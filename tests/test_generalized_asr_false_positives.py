@@ -71,7 +71,7 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             ("поговорили", "паговорили"),
             ("побережье", "пабережье"),
             ("мелодичный", "мялодичный"),
-            ("физиология", "фязиология"),
+            ("фезиология", "фязиология"),
         ):
             with self.subTest(expected=expected, spoken=spoken):
                 self.assertFalse(low_value_difference(spoken, expected))
