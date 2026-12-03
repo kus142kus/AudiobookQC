@@ -446,12 +446,50 @@ def verify_gui_backend() -> str:
     return "system-webkit"
 
 
+def _bound_mac_js_bridge_thread_lifecycle() -> None:
+    """Let WKWebView close without a hung non-daemon JS result thread.
+
+    pywebview 5/6 starts each JavaScript->Python call in
+    webview.util.Thread(target=_call), then _call posts its answer back with
+    window.evaluate_js(). Cocoa may shut down the window just before that
+    return, leaving _call blocked indefinitely inside the stopped UI loop.
+    This is an upstream thread lifecycle problem, not an ASR failure.
+
+    Change daemon policy ONLY for the internally named JS response thread.
+    Preserve the ordinary lifecycle for the JS-object initialization thread,
+    model workers and all our own application tasks. User edits use atomic
+    worker.write_json; the view cannot keep the process alive after closing.
+    """
+    if sys.platform != "darwin":
+        return
+    from webview import util
+    original = getattr(util, "Thread", None)
+    if not isinstance(original, type) or getattr(original, "_aqc_bridge_daemon_policy", False):
+        return
+
+    class _AQCBridgeThread(original):
+        _aqc_bridge_daemon_policy = True
+
+        def __init__(self, *args, **kwargs):
+            target = kwargs.get("target")
+            if target is None and len(args) >= 2:
+                target = args[1]
+            if getattr(target, "__name__", "") == "_call":
+                # Only the pywebview JS return thread is daemon. It can
+                # otherwise outlive Cocoa's native event loop indefinitely.
+                kwargs["daemon"] = True
+            super().__init__(*args, **kwargs)
+
+    util.Thread = _AQCBridgeThread
+
+
 def app_window(smoke: bool = False):
     """Show the bundled HTML in a native window, never in an external browser."""
     offline_environment()
     renderer = preferred_gui_backend()
     verify_gui_backend()
     import webview
+    _bound_mac_js_bridge_thread_lifecycle()
     api = Bridge()
     window = webview.create_window("Audiobook QC — Проверка озвучки", html=bundled_html(),
                                    js_api=api, width=1280, height=850,
