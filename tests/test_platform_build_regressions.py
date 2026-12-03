@@ -107,6 +107,10 @@ class PlatformPreviewRegressions(unittest.TestCase):
             with self.assertRaises(ValueError): check_model_hash(f)
 
     def test_safetensors_selected_explicitly(self):
+        try:
+            import torch  # heavyweight; included in real native build workflow
+        except ImportError:
+            self.skipTest('PyTorch not installed in lightweight CI; native preview runs this test with PyTorch')
         with tempfile.TemporaryDirectory() as d:
             folder=Path(d)/'gigaam'; self.make_bundle(folder,safe=True)
             fake=MagicMock(); fake.model=MagicMock()
