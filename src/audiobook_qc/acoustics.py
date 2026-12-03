@@ -26,7 +26,85 @@ def _runs(mask):
     return zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1))
 
 
-def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end: float) -> list[dict]:
+def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[dict]:
+    """Find sharp, *local* high-frequency anomalies at normal recording levels.
+
+    Does not require clipping / a >0.78 full-scale sample. Analyze ~2.5 ms
+    frames of the FIRST and SECOND waveform derivatives. Compare each frame
+    with neighboring 70 ms baseline to avoid calling continuous consonant
+    energy or steady hiss a click. This produces listening candidates only.
+    All thresholds are independent of ASR spelling/Whisper confidence.
+
+    Peak differences are measured across frame boundaries, so clicks on
+    chunk/sample boundaries are not systematically missed. 0.08s temporal
+    suppression keeps one single pop from becoming multiple Word entries.
+    """
+    import numpy as np
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    sr = int(sr)
+    if sr < 8000 or x.size < max(64, int(sr * .015)):
+        return []
+    size = max(24, int(sr * .0025))
+    count = int(x.size // size)
+    if count < 10:
+        return []
+    data = x[:count * size].astype(np.float32, copy=False)
+    first = np.abs(np.diff(data, prepend=data[0]))
+    second = np.empty_like(data)
+    second[0], second[-1] = 0, 0
+    second[1:-1] = np.abs(data[1:-1] - .5 * (data[:-2] + data[2:]))
+    # A smeared MP3 pop has high slope but may have a small second derivative
+    # after 48kHz resampling; a single-sample digital click has both.
+    peak = np.maximum(
+        np.max(first.reshape(count, size), axis=1) * .6,
+        np.max(second.reshape(count, size), axis=1) * 2.0,
+    )
+    radius = max(8, int(.035 * sr / size))
+    extended = np.pad(peak, (radius, radius), mode='edge')
+    background = np.median(
+        sliding_window_view(extended, 2 * radius + 1), axis=1)
+    # Strictly local novelty, not a global loudness cutoff: catches pops
+    # between syllables as well as over quiet speech.
+    denominator = np.maximum(background, .00015)
+    contrast = peak / denominator
+    hits = np.flatnonzero((peak >= .008) & (contrast >= 9.0))
+    if hits.size == 0:
+        return []
+    # Collapse multiple frames from the same click/reverb tail, keeping
+    # the strongest frame as the timestamp.
+    max_gap = max(1, int(.080 * sr / size))
+    groups = []
+    current = [int(hits[0])]
+    for index in hits[1:]:
+        index = int(index)
+        if index - current[-1] <= max_gap:
+            current.append(index)
+        else:
+            groups.append(current)
+            current = [index]
+    groups.append(current)
+    found = []
+    for group in groups:
+        idx = max(group, key=lambda i: peak[i])
+        t = inner_start + idx * size / sr
+        if not inner_start <= t < inner_end:
+            continue
+        strong = peak[idx] >= .018 and contrast[idx] >= 12.0
+        finding = _issue(
+            'click', t, min(inner_end, t + .12),
+            'Локальный короткий импульс: возможный щелчок ртом, микрофоном '
+            'или монтажный артефакт. Сверьте прослушиванием в наушниках.',
+            confidence='medium' if strong else 'low')
+        finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
+        finding['acoustic_strength'] = round(float(peak[idx]), 4)
+        finding['click_detector_version'] = 2
+        found.append(finding)
+    return found
+
+
+def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end: float,
+                *, click_only: bool = False) -> list[dict]:
     """Analyze a single ffmpeg-normalized WAV chunk (16k PCM mono) in RAM.
 
     Absolute times are always restricted to [inner_start, inner_end) so that
@@ -41,10 +119,13 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
         b = min(w.getnframes(), int(round((inner_end - absolute_start) * sr)))
         w.setpos(min(a, w.getnframes()))
         pcm = np.frombuffer(w.readframes(max(0, b-a)), dtype='<i2').astype(np.float32)
-    if pcm.size < sr // 2:
+    if pcm.size < max(64, int(sr * .015)):
         return []
     x = pcm / 32768.0
-    found = []
+    clicks = detect_clicks_pcm(x, sr, inner_start, inner_end)
+    if click_only:
+        return clicks
+    found = list(clicks)
     near = np.abs(pcm) >= 32600
     if near.sum() >= max(20, int(x.size * .0025)):
         long = [i for i, j in _runs(near) if j-i >= max(16, int(sr*.002))]
@@ -53,22 +134,6 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
             found.append(_issue('clipping', t, min(inner_end,t+2),
                 'Продолжительные отсчёты у предела цифровой шкалы: возможная перегрузка записи. Прослушайте.',
                 severity='high', confidence='medium'))
-    # Isolated full-scale spikes are *candidates* for microphone/cable clicks.
-    # Require a very short impulse with quieter samples on both sides; speech
-    # plosives may still resemble clicks, hence review-only classification.
-    if x.size > 100:
-        i = np.flatnonzero((np.abs(x[2:-2]) > .78) &
-                           (np.abs(x[:-4]) < .20) & (np.abs(x[4:]) < .20)) + 2
-        clusters = []
-        for idx in i:
-            if not clusters or idx - clusters[-1][-1] > int(sr*.3):
-                clusters.append([int(idx)])
-            elif len(clusters[-1]) < 12:
-                clusters[-1].append(int(idx))
-        for g in clusters[:12]:
-            t = inner_start + g[0]/sr
-            found.append(_issue('click', max(inner_start,t-.05), min(inner_end,t+.12),
-                'Короткий резкий импульс: возможный щелчок. Это также может быть согласный звук речи.'))
     # FFT only over one-second windows; bounded even for multi-hour projects.
     n = int(sr)
     if x.size < 3*n:
@@ -115,4 +180,4 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
                 found.append(_issue('level_jump',t,min(inner_end,t+1),
                     'Заметный кратковременный скачок уровня. Проверьте, не было ли удара или помехи.'))
                 break
-    return sorted(found,key=lambda d:(d['start'],d['kind']))[:30]
+    return sorted(found, key=lambda d: (d['start'], d['kind']))
