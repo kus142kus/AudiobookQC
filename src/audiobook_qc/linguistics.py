@@ -206,6 +206,7 @@ def acoustic_stress_candidates(wav_path, absolute_start: float, inner_start: flo
                     energies[observed]>reference*2.5 and reference>.003):
                 result.append({
                     'kind':'stress','severity':'review','confidence':'low',
+                    'stress_signal':'acoustic_energy_mismatch',
                     'start':round(t0,2),'end':round(t1,2),
                     'spoken':word['word'],'expected':item['display'],
                     'reason':('Предполагаемое отличие ритмического акцента от ударения, '
