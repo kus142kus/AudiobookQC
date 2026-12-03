@@ -66,6 +66,37 @@ class OptionalPlatformTests(unittest.TestCase):
                 self.assertIn("usr/share/applications/audiobookqc-preview.desktop",content)
                 self.assertIn(digest(deb),check.read_text())
 
+    def test_completed_linux_and_mac_previews_skip_duplicate_uploads(self):
+        def asset(name):
+            return {"name":name,"state":"uploaded","size":300,
+                    "digest":"sha256:"+"a"*64}
+        linux="AudiobookQC-Linux-x64-PREVIEW"
+        arc=linux+".tar.gz"
+        names=[arc+".part01",arc+".part02",
+               linux+"-INSTALL.sh",linux+"-Setup.deb"]
+        release={"assets":[asset(n) for p in names for n in (p,p+".sha256")]}
+        self.assertTrue(mod.already_complete(release,"linux-x64"))
+        release["assets"]=[a for a in release["assets"]
+                           if a["name"]!=arc+".part02.sha256"]
+        self.assertFalse(mod.already_complete(release,"linux-x64"))
+        mac={"assets":[asset(n) for n in ("AudiobookQC-Mac-Intel-PREVIEW.dmg",
+                      "AudiobookQC-Mac-Intel-PREVIEW.dmg.sha256")]}
+        self.assertTrue(mod.already_complete(mac,"mac-intel"))
+        mac["assets"][0]["state"]="starter"
+        self.assertFalse(mod.already_complete(mac,"mac-intel"))
+
+    def test_complete_platform_returns_before_second_artifact_download(self):
+        def asset(name):
+            return {"name":name,"state":"uploaded","size":300,
+                    "digest":"sha256:"+"f"*64}
+        linux="AudiobookQC-Linux-ARM64-PREVIEW"
+        names=[linux+".tar.gz.part01",linux+"-INSTALL.sh",linux+"-Setup.deb"]
+        release={"assets":[asset(n) for p in names for n in (p,p+".sha256")]}
+        with patch.object(mod,"verified_release",return_value=release):
+            with patch.object(mod,"verify_preview",side_effect=AssertionError("not queried")):
+                with patch.object(mod,"sh",side_effect=AssertionError("not downloading")):
+                    self.assertEqual(mod.publish("linux-arm64"),"already-published")
+
     def test_refuses_unverified_preview_or_modified_source(self):
         expected=mod.RELEASE_SHA
         with patch.object(mod,"api") as api:
