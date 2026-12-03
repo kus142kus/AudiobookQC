@@ -269,6 +269,9 @@ def _append_advisory(table, item, no):
         _extra(row.cells[2], 'Прослушать в наушниках. Точка отмечена до сотой секунды; '
                'это подозрение, а не подтверждённый дефект.', size=8.1,
                color='amber_text', bold=True, before=4)
+    if item.get('kind') != 'click':
+        _extra(row.cells[2], 'Не подтверждено — прослушать.',
+               size=8.2, color='amber_text', bold=True, before=4)
     if item.get('review') == 'false':
         _extra(row.cells[2], 'Отметка: не ошибка', size=8.2, color='green', before=4)
     elif item.get('review') == 'fixed':
