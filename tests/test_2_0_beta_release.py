@@ -19,18 +19,18 @@ def read(path):
 
 class BetaReleaseTests(unittest.TestCase):
     def test_user_visible_version_matches_source(self):
-        self.assertEqual(__version__, '2.0.0b4')
+        self.assertEqual(__version__, '2.0.0b5')
         self.assertIn('2.0 Beta',read('web/index.html'))
         self.assertIn('2.0 Beta',read('src/audiobook_qc/desktop.py'))
 
     def test_all_builds_and_publishers_use_same_v2_source_tag(self):
         expected={
             '.github/workflows/build.yml':
-                'v2.0.0-beta.4',
+                'v2.0.0-beta.5',
             '.github/workflows/publish-core.yml':
-                'v2.0.0-beta.4',
+                'v2.0.0-beta.5',
             '.github/workflows/publish-all-platforms.yml':
-                'v2.0.0-beta.4',
+                'v2.0.0-beta.5',
         }
         for path,tag in expected.items():
             with self.subTest(path=path):
