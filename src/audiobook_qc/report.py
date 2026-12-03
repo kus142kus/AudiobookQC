@@ -592,11 +592,11 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         stress_candidates.sort(key=lambda item: (
             0 if item.get('stress_signal') == 'meaningful_yo_contrast' else 1,
             float(item.get('start', 0))))
-        # High-interest detected clicks must be available in the MAIN Word.
-        # Low-confidence transients stay accessible in the complete journal.
+        # Clicks are the narrator's MAIN purpose. Keep every click
+        # candidate visible with a strong/weak confidence label; otherwise
+        # lower-volume pops vanish again from the default correction sheet.
         clicks = [item for item in advisory
-                  if item.get('kind') == 'click'
-                  and item.get('confidence') in ('medium', 'high')]
+                  if item.get('kind') == 'click']
         advisory = clicks + stress_candidates[:6 if final else 3]
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
