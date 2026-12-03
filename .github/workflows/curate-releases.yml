@@ -1,0 +1,60 @@
+# Clean release history only after a fully verified, published SHORT-tag Beta.
+# The workflow_run events also work when publication was performed by GitHub
+# Actions' GITHUB_TOKEN (a normal release: published event often does not).
+name: AudiobookQC — clean release history after verified Beta 1
+
+on:
+  workflow_run:
+    workflows:
+      - Publish AudiobookQC core automatic
+      - Publish AudiobookQC - Windows macOS Linux
+    types: [completed]
+  workflow_dispatch:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  actions: read
+  issues: read
+
+concurrency:
+  group: audiobookqc-release-curation
+  cancel-in-progress: false
+
+jobs:
+  curate:
+    name: Keep one verified human-readable release; remove obsolete prereleases
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       github.event.issue.title == 'AQC_CURATE_VERIFIED_BETA_1')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate release cleanup policy and fail-closed regression tests
+        run: python -m unittest discover -s tests -p 'test_release_curation.py' -v
+      - name: Preview cleanup and validate full release integrity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/curate_releases.py --sha "$(git rev-parse HEAD)"
+      - name: Publish friendly title and delete ONLY obsolete public RC/beta releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/curate_releases.py --sha "$(git rev-parse HEAD)" --apply
