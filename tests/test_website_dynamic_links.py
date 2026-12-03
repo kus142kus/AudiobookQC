@@ -8,7 +8,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/'docs/index.html'
-TAG='v2.0.0-beta.2'
+TAG='v2.0.0-beta.3'
 
 
 class WebsiteDownloadTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class WebsiteDownloadTests(unittest.TestCase):
     def test_old_hash_tag_and_deletable_release_urls_not_embedded(self):
         html=PAGE.read_text(encoding='utf-8')
         for obsolete in ('v1.0.0-rc.2-m4.1',
-                         'v2.0.0-beta.2b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
+                         'v2.0.0-beta.3b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
             self.assertNotIn(obsolete,html)
         for platform in ('mac','windows','intel','linux-x64','linux-arm64'):
             self.assertRegex(html, r'<a[^>]*id="'+re.escape(platform)+r'"[^>]*aria-disabled="true"')
@@ -53,7 +53,7 @@ class WebsiteDownloadTests(unittest.TestCase):
               const repo='kus142kus/AudiobookQC';
               const mk=(tag,name)=>({name,size:100,browser_download_url:
                 'https://github.com/'+repo+'/releases/download/'+tag+'/'+name});
-              const current='v2.0.0-beta.2', obsolete='v1.0.0-rc.2-m4.1';
+              const current='v2.0.0-beta.3', obsolete='v1.0.0-rc.2-m4.1';
               const releases=[
                 {tag_name:current,created_at:'2026-12-03T19:00:00Z',prerelease:true,draft:false,
                  assets:['AQC-Setup.exe','AQC-Setup.exe.sha256',
