@@ -78,6 +78,10 @@ jobs:
           python -m unittest discover -s tests -p 'test_core_first_release.py' -v
           python -m unittest discover -s tests -p 'test_release_race_handling.py' -v
           python -m unittest discover -s tests -p 'test_release_draft_api.py' -v
+          python -m unittest discover -s tests -p 'test_linux_arm64_preview.py' -v
+          python -m unittest discover -s tests -p 'test_v1_platform_scope.py' -v
+          python -m unittest discover -s tests -p 'test_platform_build_regressions.py' -v
+          python -m unittest discover -s tests -p 'test_quality_upgrade.py' -v
           python -m unittest discover -s tests -p 'test_numeric_release_recovery.py' -v
           python -m unittest discover -s tests -p 'test_2_0_beta_release.py' -v
           python -m unittest discover -s tests -p 'test_frozen_multiprocessing_tracker.py' -v
