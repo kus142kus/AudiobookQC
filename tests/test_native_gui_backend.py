@@ -83,8 +83,7 @@ class NativeGuiBackendTests(unittest.TestCase):
                     patch.object(desktop_web, 'verify_gui_backend', return_value='qt'), \
                     patch.object(desktop_web, 'preferred_gui_backend', return_value='qt'), \
                     patch.object(desktop_web, 'bundled_html', return_value='<h1>test</h1>'), \
-                    patch.dict(sys.modules, {'webview':fake_webview}), \
-                    patch.object(desktop_web, 'threading'):
+                    patch.dict(sys.modules, {'webview':fake_webview}):
                     if valid:
                         desktop_web.app_window(smoke=True)
                     else:
