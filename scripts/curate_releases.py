@@ -12,8 +12,8 @@ import os
 import re
 import subprocess
 
-TAG = "v2.0.0-beta.3"
-TITLE = "AudiobookQC 2.0 Beta 3 — Mac (M1–M4) и Windows x64"
+TAG = "v2.0.0-beta.4"
+TITLE = "AudiobookQC 2.0 Beta 4 — Mac (M1–M4) и Windows x64"
 REQUIRED = (
     "AQC-Setup.exe", "AQC-Setup.exe.sha256",
     "AQC-Model.zip", "AQC-Model.zip.sha256",
@@ -24,9 +24,9 @@ REQUIRED = (
 OBSOLETE = re.compile(
     r"^(?:v1\.0\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
-    r"v2\.0\.0-beta\.(?:1|2|[0-9a-f]{40}))$"
+    r"v2\.0\.0-beta\.(?:1|2|3|[0-9a-f]{40}))$"
 )
-NOTES = """# AudiobookQC 2.0 Beta 3 — проверка озвучки аудиокниг
+NOTES = """# AudiobookQC 2.0 Beta 4 — проверка озвучки аудиокниг
 
 Бесплатная локальная предварительная версия. Сравнивает аудио с рукописью,
 выделяет значимые оговорки и пропуски и создаёт отчёт Word с таймкодами.
@@ -71,7 +71,7 @@ def validate_live_release(release: dict, sha: str) -> None:
             release.get("prerelease") is not True or
             release.get("draft") is not False or
             not release.get("published_at")):
-        raise RuntimeError("The exact current tested public Beta 3 release is not ready")
+        raise RuntimeError("The exact current tested public Beta 4 release is not ready")
     assets = release.get("assets", [])
     names = [a.get("name") for a in assets]
     if len(names) != len(set(names)):
@@ -145,7 +145,7 @@ def curate(repo: str, sha: str, apply: bool = False) -> list[str]:
         gh_api(repo, f"releases/{item['id']}", method="DELETE")
         # Remove dangling 40-character tags so GitHub Tags are uncluttered.
         # Old installs pinned to the deleted version are intentionally no
-        # longer supported; the newly verified Beta 3 is the replacement.
+        # longer supported; the newly verified Beta 4 is the replacement.
         gh_api(repo, f"git/refs/tags/{item['tag_name']}", method="DELETE")
         print("DELETED_OBSOLETE", item["tag_name"], flush=True)
     final = gh_api(repo, "releases?per_page=100")
