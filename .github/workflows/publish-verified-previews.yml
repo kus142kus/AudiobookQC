@@ -1,6 +1,6 @@
-# Publish tested Intel and Linux CI packages from the SAME source as Beta 3.
+# Publish tested Intel and Linux CI packages from the SAME source as Beta 4.
 # Works after documentation-only maintenance changed main SHA, because it pins
-# matching native preview source SHA and PUBLIC verified Beta 3.
+# matching native preview source SHA and PUBLIC verified Beta 4.
 name: AudiobookQC — publish verified extra OS packages
 
 on:
