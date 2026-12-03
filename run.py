@@ -158,7 +158,7 @@ def _verify_word_export() -> None:
         # The narrator's main report and full evidence journal must BOTH
         # survive a frozen PyInstaller install with missing DOCX XML templates.
         for scope, expected_heading in (
-            ("essential", "ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ"),
+            ("essential", "ВАЖНЫЕ МЕСТА ДЛЯ ПРОСЛУШИВАНИЯ"),
             ("full", "Подробный журнал проверки озвучки"),
         ):
             output = Path(directory) / (scope + ".docx")
