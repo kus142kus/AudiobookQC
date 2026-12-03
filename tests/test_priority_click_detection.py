@@ -126,6 +126,23 @@ class ClickWaveformContract(unittest.TestCase):
                     self.assertTrue(any(abs(x['start'] - pos) <= .012
                                         for x in found), found)
 
+    def test_quiet_recording_preserves_click_but_not_clean_voice(self):
+        for gain in (.1, .2, 1.0):
+            with self.subTest(gain=gain):
+                x = samples() * gain
+                self.assertFalse(detect_clicks_pcm(x, RATE, 0, 4))
+                x[round(1.37 * RATE)] += .035 * gain
+                found = detect_clicks_pcm(x, RATE, 0, 4)
+                self.assertEqual(len(found), 1, found)
+                self.assertAlmostEqual(found[0]['start'], 1.37, delta=.015)
+        # Background-only hiss, even at multiple low levels, is not
+        # converted into dozens of narrator corrections by the new floor.
+        rng = np.random.default_rng(430)
+        for sigma in (.001, .003, .009):
+            with self.subTest(noise_sigma=sigma):
+                noise = rng.normal(0, sigma, RATE * 4).astype(np.float32)
+                self.assertFalse(detect_clicks_pcm(noise, RATE, 0, 4))
+
     def test_encoded_pop_like_smeared_transient_detected_at_48khz(self):
         x = samples()
         rate = RATE
