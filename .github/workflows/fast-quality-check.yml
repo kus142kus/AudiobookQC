@@ -8,6 +8,8 @@ on:
       - 'tests/**'
       - '.github/workflows/fast-quality-check.yml'
       - '.github/workflows/curate-releases.yml'
+      - '.github/workflows/cleanup-actions-history.yml'
+      - '.github/maintenance/**'
       - '.github/workflows/cleanup-merged-branches.yml'
       - '.github/maintenance/**'
       - '.github/workflows/build.yml'
@@ -68,6 +70,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_website_dynamic_links.py' -v
           python -m unittest discover -s tests -p 'test_release_curation.py' -v
           python -m unittest discover -s .github/maintenance -p 'test_prune_merged_branches.py' -v
+          python -m unittest discover -s .github/maintenance -p 'test_prune_workflow_runs.py' -v
+          python -m unittest discover -s .github/maintenance -p 'test_download_page.py' -v
           python -m unittest discover -s tests -p 'test_native_gui_backend.py' -v
           python -m unittest discover -s tests -p 'test_core_first_release.py' -v
           python -m unittest discover -s tests -p 'test_release_race_handling.py' -v
@@ -97,7 +101,7 @@ jobs:
           AQC_RELEASE_TAG=v1.1.0-rc.$(printf 'a%.0s' {1..40}) python scripts/verify_release_contract.py
           python - <<'PY'
           import yaml
-          for file in ('.github/workflows/build.yml','.github/workflows/publish-all-platforms.yml','.github/workflows/publish-core.yml','.github/workflows/curate-releases.yml','.github/workflows/cleanup-merged-branches.yml'):
+          for file in ('.github/workflows/build.yml','.github/workflows/publish-all-platforms.yml','.github/workflows/publish-core.yml','.github/workflows/curate-releases.yml','.github/workflows/cleanup-merged-branches.yml','.github/workflows/cleanup-actions-history.yml'):
               doc=yaml.load(open(file,encoding='utf-8'),Loader=yaml.BaseLoader)
               assert 'on' in doc and 'jobs' in doc and isinstance(doc['jobs'],dict)
               print('YAML_VALID',file)
