@@ -241,6 +241,12 @@ def _append_reading(table, item, no):
                size=8.6, color='green', bold=True, before=6)
 
 
+def _acoustic_time(seconds: float) -> str:
+    """Hundredth-second click locator; whole seconds are not precise enough."""
+    ticks = max(0, int(float(seconds) * 100 + .5))
+    return f"{ticks//360000:02}:{(ticks//6000)%60:02}:{(ticks//100)%60:02}.{ticks%100:02}"
+
+
 def _append_advisory(table, item, no):
     row = table.add_row()
     _nosplit(row)
@@ -249,7 +255,7 @@ def _append_advisory(table, item, no):
     for cell, width in zip(row.cells, widths):
         cell.width = Cm(width)
         _shade(cell, tint)
-    _cell(row.cells[0], f'{no:02d}  /  {fmt_time(item.get("start",0))}',
+    _cell(row.cells[0], f'{no:02d}  /  {_acoustic_time(item.get("start",0)) if item.get("kind") == "click" else fmt_time(item.get("start",0))}',
           size=9.1, bold=True, color='blue')
     _cell(row.cells[1], CATEGORIES.get(item.get('kind'), 'Проверить звук'),
           size=9.6, bold=True)
@@ -259,8 +265,17 @@ def _append_advisory(table, item, no):
                'По рукописи: ' + str(item.get('expected', '—')) +
                ' · Распознано: ' + str(item.get('spoken', '—')),
                size=8.7, before=5)
-    _extra(row.cells[2], 'Не подтверждено — прослушать.', size=8.2,
-           color='amber_text', bold=True, before=4)
+    if item.get('kind') == 'click':
+        _extra(row.cells[2], 'Прослушать в наушниках. Точка отмечена до сотой секунды; '
+               'это подозрение, а не подтверждённый дефект.', size=8.1,
+               color='amber_text', bold=True, before=4)
+    if item.get('review') == 'false':
+        _extra(row.cells[2], 'Отметка: не ошибка', size=8.2, color='green', before=4)
+    elif item.get('review') == 'fixed':
+        _extra(row.cells[2], 'Отметка: исправлено', size=8.2, color='green', before=4)
+    else:
+        _extra(row.cells[2], '□ Исправить    □ Не ошибка    □ Позже',
+               size=8.1, before=4)
 
 
 def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
@@ -299,6 +314,9 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     _extra(mrow.cells[2], f'Отобрано кандидатов: {len(rows)}', size=8.2, before=4)
 
     advisory = advisory or []
+    click_advisory = sorted((x for x in advisory if x.get('kind') == 'click'),
+                            key=lambda x: float(x.get('start', 0)))
+    other_advisory = [x for x in advisory if x.get('kind') != 'click']
     rows = [x for x in rows if x.get('kind') not in ADVISORY_KINDS]
     primary = [x for x in rows if not _editorial_variant(x)]
     editorial = [x for x in rows if _editorial_variant(x)]
@@ -337,6 +355,18 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                for k in ('expected', 'spoken')):
             long_readings.append(item)
 
+    # Mouth clicks and edit pops are a primary narrator task: put them first.
+    if click_advisory:
+        _section(d, 'ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ — ПРОСЛУШАТЬ', section_no)
+        _p(d, 'Кандидаты получены из звукового сигнала, не из распознавания слов. '
+           'Они не доказывают дефект, но отмечены для проверки в наушниках.',
+           size=8.5, color='amber_text', after=5)
+        click_table = _new_table(d,
+            ('№ / ТОЧНОЕ ВРЕМЯ', 'ВОЗМОЖНЫЙ ДЕФЕКТ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+            (2.2, 4.5, 10.6))
+        for i, item in enumerate(click_advisory, 1):
+            _append_advisory(click_table, item, i)
+        section_no += 1
     _section(d, 'Кандидаты: замены, пропуски и повторы', section_no)
     if primary:
         table = _new_table(d,
@@ -384,7 +414,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
         for i, item in enumerate(editorial, 1):
             add_reading(table, item, i)
 
-    if advisory:
+    if other_advisory:
+        advisory = other_advisory
         if len(advisory) <= 2:
             # A single speculative click must not create a nearly empty page.
             _p(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ (кратко):',
@@ -561,7 +592,12 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         stress_candidates.sort(key=lambda item: (
             0 if item.get('stress_signal') == 'meaningful_yo_contrast' else 1,
             float(item.get('start', 0))))
-        advisory = stress_candidates[:6 if final else 3]
+        # High-interest detected clicks must be available in the MAIN Word.
+        # Low-confidence transients stay accessible in the complete journal.
+        clicks = [item for item in advisory
+                  if item.get('kind') == 'click'
+                  and item.get('confidence') in ('medium', 'high')]
+        advisory = clicks + stress_candidates[:6 if final else 3]
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
         # warnings remain visible even without independent confirmation.
@@ -577,8 +613,8 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                     and _listening_priority(item) >= 390]
         critical.sort(key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
         needs_listening = boundaries + unaligned + critical[:8]
-        # Retain only the 3/6 explicit stress-review hints above; no other
-        # sound events appear in the father's concise correction Word.
+        # Sound and transcript have independent review paths: clicks are
+        # included here regardless of the Whisper/GigaAM verdict.
     path.parent.mkdir(parents=True, exist_ok=True)
     label = 'Вся запись' if final else f'Часть · {fmt_time(start)}–{fmt_time(end)}'
     heading = ('ВАЖНЫЕ МЕСТА ДЛЯ ПРОСЛУШИВАНИЯ' if scope == 'essential'
