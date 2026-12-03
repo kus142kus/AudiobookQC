@@ -14,9 +14,11 @@ from audiobook_qc import desktop_web
 class _Event:
     def __init__(self, loaded=True):
         self.loaded = loaded
+        self.handlers = []
     def wait(self, timeout):
         return self.loaded
     def __iadd__(self, callback):
+        self.handlers.append(callback)
         return self
 
 
@@ -69,6 +71,8 @@ class NativeGuiBackendTests(unittest.TestCase):
             desktop_web.app_window()
         self.assertEqual(fake_webview.start.call_args.kwargs['gui'],'qt')
         self.assertFalse(fake_webview.start.call_args.kwargs['http_server'])
+        self.assertEqual(window.events.closed.handlers, [],
+                         'Never register pywebview non-daemon closed callback threads')
 
     def test_packaged_gui_smoke_cannot_pass_without_real_dom_and_bridge(self):
         for valid in (True, False):
@@ -92,6 +96,7 @@ class NativeGuiBackendTests(unittest.TestCase):
                             with self.assertRaisesRegex(RuntimeError, 'bridge missing'):
                                 desktop_web.app_window(smoke=True)
                 self.assertTrue(window.destroyed)
+                self.assertEqual(window.events.closed.handlers, [])
 
     def test_build_runs_gui_preflight_before_gb_download(self):
         workflow=(Path(__file__).parents[1]/'.github'/'workflows'/'build.yml').read_text(encoding='utf-8')

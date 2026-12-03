@@ -388,7 +388,12 @@ def app_window(smoke: bool = False):
                                    js_api=api, width=1280, height=850,
                                    min_size=(900, 600), background_color="#f5f8fb")
     api.window = window
-    window.events.closed += api.shutdown
+    # pywebview Event.set() runs registered window.closed callbacks on an
+    # additional NON-DAEMON Python thread. On frozen macOS WKWebView this can
+    # survive after the Cocoa loop closes and deadlock Py_FinalizeEx, even
+    # though the DOM/JS bridge smoke itself succeeded. Perform the same
+    # checkpoint/pause/audio cleanup SYNCHRONOUSLY after webview.start exits.
+    # This applies to normal use as well as smoke, not just CI.
     kwargs = {"debug": False, "http_server": False}
     if renderer:
         kwargs["gui"] = renderer
@@ -436,12 +441,20 @@ def app_window(smoke: bool = False):
                              name="AQC-Real-GUI-Smoke",
                              daemon=True).start()
 
-        webview.start(func=launch_bounded_probe, **kwargs)
-        if not completed.wait(10):
-            raise RuntimeError(
-                "Native GUI closed without completing its bridge verification "
-                "and window cleanup; release blocked")
-        if problems:
-            raise RuntimeError("Native GUI smoke test failed: " + "; ".join(problems))
+        try:
+            webview.start(func=launch_bounded_probe, **kwargs)
+            if not completed.wait(10):
+                raise RuntimeError(
+                    "Native GUI closed without completing its bridge verification "
+                    "and window cleanup; release blocked")
+            if problems:
+                raise RuntimeError("Native GUI smoke test failed: " + "; ".join(problems))
+        finally:
+            # Always execute shutdown on the main Python thread only AFTER
+            # Cocoa/Qt exits, not from an unjoinable WebView event callback.
+            api.shutdown()
     else:
-        webview.start(**kwargs)
+        try:
+            webview.start(**kwargs)
+        finally:
+            api.shutdown()
