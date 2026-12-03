@@ -32,7 +32,7 @@ jobs:
        github.event.workflow_run.head_sha == github.sha) ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
-       github.event.issue.title == 'AQC_CURATE_VERIFIED_BETA_3')
+       github.event.issue.title == 'AQC_CURATE_VERIFIED_BETA_4')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Determine whether the full Beta 3 Mac Windows Intel Linux package is public
+      - name: Determine whether the full Beta 4 Mac Windows Intel Linux package is public
         id: readiness
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,11 +56,11 @@ jobs:
               p=subprocess.run(['gh','api',f'repos/{repo}/{path}'],
                                capture_output=True,text=True,timeout=60)
               return json.loads(p.stdout) if p.returncode==0 else None
-          release=get('releases/tags/v2.0.0-beta.3')
+          release=get('releases/tags/v2.0.0-beta.4')
           main=get('commits/main')
           ready=bool(release and main and
                      release.get('target_commitish')==main.get('sha') and
-                     release.get('tag_name')=='v2.0.0-beta.3' and
+                     release.get('tag_name')=='v2.0.0-beta.4' and
                      release.get('draft') is False and
                      release.get('prerelease') is True)
           if ready:
@@ -86,7 +86,7 @@ jobs:
               ready=ready and all(valid(n) and valid(n+'.sha256') for n in stems)
           with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as out:
               out.write('ready='+('true' if ready else 'false')+'\n')
-          print('COMPLETE_ALL_OS_BETA_3_READY' if ready else
+          print('COMPLETE_ALL_OS_BETA_4_READY' if ready else
                 'DEFER_CURATION_UNTIL_MAC_WINDOWS_INTEL_LINUX_ALL_VERIFIED',flush=True)
           PY
       - name: Validate release cleanup policy and fail-closed regression tests
