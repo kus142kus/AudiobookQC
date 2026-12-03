@@ -74,6 +74,18 @@ class AccuracyBenchmarkTests(unittest.TestCase):
         self.assertEqual(exact['totals']['false_positive'],1)
         self.assertEqual(exact['totals']['false_negative'],1)
 
+
+    def test_strict_accuracy_does_not_conflate_yo_with_e(self):
+        # Lexical meaning changes: "всё" and "все" can sound different.
+        # A wrong reading at the right second is still a missed error and
+        # a false alarm in strict word-level editorial measurement.
+        truth = [mod.Finding(60, 'replacement', 'всё', 'все')]
+        predicted = [mod.Finding(60, 'replacement', 'все', 'всё')]
+        score = mod.evaluate(truth, predicted, strict_kind=True, strict_text=True)
+        self.assertEqual(score['totals']['true_positive'], 0)
+        self.assertEqual(score['totals']['false_positive'], 1)
+        self.assertEqual(score['totals']['false_negative'], 1)
+
     def test_strict_text_rejects_missing_human_labels(self):
         truth=[mod.Finding(30,'replacement','как','когда')]
         missing=[mod.Finding(30,'replacement')]
