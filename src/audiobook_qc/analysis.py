@@ -35,6 +35,52 @@ def tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text)
 
 
+def high_impact_word_contrast(spoken: str, expected: str) -> bool:
+    """One-word changes that could invert an action, subject or question.
+
+    Never asserts the narrator erred. With independent ASR disagreement,
+    surfaces a SHORT *listening task* instead of silently burying a potential
+    change of action/tense/gender in the large full log. Normal weak-vowel,
+    doubled-consonant and orthographic contrasts remain lower priority.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = left[0], right[0]
+    if a == b or (not a.isalpha() or not b.isalpha()):
+        return False
+    if (low_value_difference(spoken, expected)
+            or close_inflection_candidate(spoken, expected)
+            or asr_vowel_uncertainty(spoken, expected)
+            or asr_name_transcription_uncertainty(spoken, expected)):
+        return False
+    questions = {
+        "как", "когда", "где", "куда", "откуда", "кто", "что",
+        "зачем", "почему", "сколько", "какой", "какая", "какие",
+    }
+    if a in questions and b in questions:
+        return True
+    # Insertion/removal of a productive verbal prefix often changes the
+    # action: мог/смог, стал/встал, уйти/идти (the latter does not qualify
+    # on spelling alone). Require a complete unchanged three-letter stem.
+    prefixes = ("пере", "при", "про", "под", "раз", "вы", "за", "на",
+                "по", "от", "до", "об", "из", "в", "у", "с")
+    for longer, shorter in ((a, b), (b, a)):
+        for prefix in prefixes:
+            if (longer.startswith(prefix) and longer[len(prefix):] == shorter
+                    and len(shorter) >= 3):
+                return True
+    # A past-tense ending can change WHO did it or the number of people:
+    # сделал/сделала, сделал/сделали, прочитал/прочитали.
+    def past_form(word):
+        for suffix in ("ла", "ло", "ли", "л"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                return word[:-len(suffix)], suffix
+        return None
+    pa, pb = past_form(a), past_form(b)
+    return bool(pa and pb and pa[0] == pb[0] and pa[1] != pb[1])
+
+
 def high_impact_unconfirmed(item: dict) -> bool:
     """Surface rare serious suspects that the second model did not confirm.
 
@@ -56,8 +102,17 @@ def high_impact_unconfirmed(item: dict) -> bool:
     if kind == 'replacement':
         if fragile_negation_segmentation(' '.join(spoken), ' '.join(expected)):
             return False
-        return has_negative and not low_value_difference(
-            ' '.join(spoken), ' '.join(expected))
+        if has_negative and not low_value_difference(
+                ' '.join(spoken), ' '.join(expected)):
+            return True
+        # A missing short action prefix or changed past-tense subject matters
+        # even when GigaAM cannot confirm Whisper's hypothesis. Require
+        # manuscript context: unanchored isolated tokens are ASR noise.
+        context = tokenize(str(item.get('before_anchor', '')) + ' ' +
+                           str(item.get('after_anchor', '')))
+        return (len(context) >= 2 and
+                high_impact_word_contrast(
+                    ' '.join(spoken), ' '.join(expected)))
     if kind == 'repeat':
         return len(spoken) >= 4
     return False
