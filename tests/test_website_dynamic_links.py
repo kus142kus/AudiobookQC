@@ -8,7 +8,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/'docs/index.html'
-TAG='v2.0.0-beta.3'
+TAG='v2.0.0-beta.4'
 
 
 class WebsiteDownloadTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class WebsiteDownloadTests(unittest.TestCase):
         for required in ("releases?per_page=30","AQC-Model.zip",
                          "validAsset(","release.draft","model.name+'.sha256'",
                          "const expectedTag='"+TAG+"'",
-                         "const previousTag='v2.0.0-beta.2'",
+                         "const previousTag='v2.0.0-beta.3'",
                          "Object.keys(models).every(platform=>compatible(r,platform))",
                          "complete(expectedTag)||complete(previousTag)",
                          "archive+String(i+1).padStart(2,'0')"):
@@ -33,7 +33,7 @@ class WebsiteDownloadTests(unittest.TestCase):
     def test_old_hash_tag_and_deletable_release_urls_not_embedded(self):
         html=PAGE.read_text(encoding='utf-8')
         for obsolete in ('v1.0.0-rc.2-m4.1',
-                         'v2.0.0-beta.2b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
+                         'v2.0.0-beta.3b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
             self.assertNotIn(obsolete,html)
         for platform in ('mac','windows','intel','linux-x64','linux-arm64',
                          'linux-x64-deb','linux-arm64-deb'):
@@ -53,7 +53,7 @@ class WebsiteDownloadTests(unittest.TestCase):
             harness=r"""
               const fs=require('fs');const assert=require('assert');
               const repo='kus142kus/AudiobookQC';
-              const current='v2.0.0-beta.3',old='v2.0.0-beta.2';
+              const current='v2.0.0-beta.4',old='v2.0.0-beta.3';
               const hashed='v2.0.0-beta.'+'a'.repeat(40);
               const mode=process.argv[3];
               const mk=(tag,name)=>({name,size:100,browser_download_url:
