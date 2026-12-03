@@ -41,10 +41,10 @@ jobs:
           import json,os,re,subprocess
           repo=os.environ['GITHUB_REPOSITORY']
           result=subprocess.run(
-              ['gh','api',f'repos/{repo}/releases/tags/v2.0.0-beta.2'],
+              ['gh','api',f'repos/{repo}/releases/tags/v2.0.0-beta.3'],
               text=True,capture_output=True,check=True,timeout=60)
           release=json.loads(result.stdout)
-          assert release.get('tag_name')=='v2.0.0-beta.2'
+          assert release.get('tag_name')=='v2.0.0-beta.3'
           assert release.get('draft') is False and release.get('published_at')
           assert release.get('prerelease') is True
           needed=['AudiobookQC-Mac.dmg','AQC-Setup.exe','AQC-Model.zip']
