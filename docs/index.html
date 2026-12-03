@@ -164,6 +164,20 @@
       if(!release||release.draft||!validTag(release.tag_name)||!release.prerelease)return false;
       const model=models[id];
       if(!has(release,model.name)||!has(release,model.name+'.sha256'))return false;
+      if(id.startsWith('linux-')){
+        // A tiny Debian launcher is useless unless its full multi-GB archive
+        // is present. Never enable a Linux link with only part01 uploaded.
+        const arch=id.startsWith('linux-x64')?'x64':'ARM64';
+        const prefix='AudiobookQC-Linux-'+arch+'-PREVIEW';
+        const installer=prefix+'-INSTALL.sh';
+        if(!has(release,installer)||!has(release,installer+'.sha256'))return false;
+        const archive=prefix+'.tar.gz.part';
+        const files=(release.assets||[]).map(x=>x.name).filter(n=>
+          n.startsWith(archive) && /^\\d{2}$/.test(n.slice(archive.length)));
+        if(files.length===0||files.length>40)return false;
+        return Array.from({length:files.length},(_,i)=>archive+String(i+1).padStart(2,'0'))
+          .every(n=>has(release,n)&&has(release,n+'.sha256'));
+      }
       return (model.requires||[]).every(n=>has(release,n)&&
         (n.endsWith('.zip')?has(release,n+'.sha256'):true));
     }
