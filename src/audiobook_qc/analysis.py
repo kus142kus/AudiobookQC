@@ -296,8 +296,12 @@ def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
     a, b = normalize(left[0]), normalize(right[0])
     if len(a) != len(b) or len(a) < 6 or not a.isalpha() or not b.isalpha():
         return False
-    if {a[:3], b[:3]} == {"пре", "при"}:
-        # Valid meaning-changing prefixes: пребывать/прибывать.
+    if ({a[:3], b[:3]} == {"пре", "при"}
+            and a.endswith(("ть", "ться", "ние", "ния", "ний", "вший", "вшая",
+                            "вшее", "вшие", "ющий", "ющая", "ющее", "ющие"))):
+        # Potential meaning-changing pre-/pri- prefixes in verbal forms.
+        # Do NOT treat every unrelated word beginning "пре" as a prefix;
+        # e.g. "прелата/прилата" is an ASR vowel guess, not a verb.
         return False
     if (a.endswith(("ение", "ания")) and b.endswith(("ение", "ания"))
             and a[-4:] == b[-4:]):
@@ -354,6 +358,24 @@ def asr_name_transcription_uncertainty(spoken: str, expected: str) -> bool:
     return frozenset((a0[i], b0[i])) in {
         frozenset(("е", "э")), frozenset(("е", "и")),
         frozenset(("а", "о"))}
+
+
+def asr_vowel_devoicing_uncertainty(spoken: str, expected: str) -> bool:
+    """One weak vowel + final voiced/devoiced consonant, review only.
+
+    Orthographic hypotheses like прелат / прилад can represent the same
+    acoustic syllables, but never pretend speech sound is independently
+    verified by two text decoders. Do not equate any other word endings.
+    """
+    left, right = _word_parts(spoken), _word_parts(expected)
+    if len(left) != 1 or len(right) != 1:
+        return False
+    a, b = left[0], right[0]
+    if len(a) != len(b) or len(a) < 6 or not a.isalpha() or not b.isalpha():
+        return False
+    if frozenset((a[-1], b[-1])) not in _RUSSIAN_FINAL_DEVOICE:
+        return False
+    return asr_vowel_uncertainty(a[:-1] + "а", b[:-1] + "а")
 
 
 def fragile_negation_segmentation(spoken: str, expected: str) -> bool:
@@ -535,6 +557,7 @@ def effective_severity(issue: dict) -> str:
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_name_transcription_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
+            or asr_vowel_devoicing_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_consonant_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
             or chapter_heading_candidate(issue.get('spoken', ''), issue.get('expected', ''))):
         # Even two models can agree on spelling, a weak ending or a chapter
