@@ -21,8 +21,9 @@ class PublicDownloadsTests(unittest.TestCase):
 
     def test_readme_has_direct_release_link_not_duplicate_page_button(self):
         self.assertNotIn("Открыть страницу загрузки", README)
-        self.assertIn("https://github.com/kus142kus/AudiobookQC/releases/tag/v2.0.0-beta.4",
+        self.assertIn("https://github.com/kus142kus/AudiobookQC/releases",
                       README)
+        self.assertNotIn("releases/tag/v2.0.0-beta.4",README)
         self.assertIn("https://kus142kus.github.io/AudiobookQC/#downloads", README)
 
 
