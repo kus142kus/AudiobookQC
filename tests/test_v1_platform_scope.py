@@ -6,10 +6,13 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class PlatformScopeTests(unittest.TestCase):
     def test_linux_preview_is_independent_and_opt_in(self):
-        text=(ROOT/'.github/workflows/linux-preview.yml').read_text(encoding='utf-8')
+        text=(ROOT/'.github/workflows/platform-matrix-preview.yml').read_text(encoding='utf-8')
         self.assertIn('workflow_dispatch:',text)
-        self.assertNotIn('branches: [main]',text)
-        self.assertIn('runs-on: ubuntu-24.04',text)
+        self.assertIn('branches: [main]',text)
+        self.assertIn('target: Linux-x64',text)
+        self.assertIn('target: Linux-ARM64',text)
+        self.assertIn('contents: read',text)
+        self.assertIn('runner: ubuntu-24.04',text)
         self.assertIn('scripts/check_bundle.py',text)
         self.assertIn('xvfb-run -a',text)
         self.assertNotIn('softprops/action-gh-release',text)
