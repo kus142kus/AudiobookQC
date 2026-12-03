@@ -311,10 +311,10 @@ def classify_independent(issue: dict, second_text: str) -> dict:
             and not high_impact_word_contrast(spoken, expected)
             and (close_inflection_candidate(spoken, expected)
                  or asr_consonant_uncertainty(spoken, expected)
-                                           or asr_name_transcription_uncertainty(spoken, expected)
-                                           or asr_cluster_devoicing_uncertainty(spoken, expected)
-                                           or asr_vowel_devoicing_uncertainty(spoken, expected)
-                                           or asr_vowel_uncertainty(spoken, expected)):
+                 or asr_name_transcription_uncertainty(spoken, expected)
+                 or asr_cluster_devoicing_uncertainty(spoken, expected)
+                 or asr_vowel_devoicing_uncertainty(spoken, expected)
+                 or asr_vowel_uncertainty(spoken, expected))):
         vowel = asr_vowel_uncertainty(spoken, expected)
         consonant = asr_consonant_uncertainty(spoken, expected)
         out.update({'severity':'review', 'dual_confirmed':False,
