@@ -17,7 +17,7 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertIn("const expectedTag='v2.0.0-beta.3';", PAGE)
         self.assertNotIn("Beta 1", PAGE)
         self.assertIn("версия 2.0 Beta 3", PAGE)
-        self.assertIn("Проверенная Beta 3 пока не опубликована", PAGE)
+        self.assertIn("Проверенный комплект пока недоступен", PAGE)
 
     def test_readme_has_direct_release_link_not_duplicate_page_button(self):
         self.assertNotIn("Открыть страницу загрузки", README)
