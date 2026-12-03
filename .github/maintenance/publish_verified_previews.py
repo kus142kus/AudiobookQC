@@ -99,7 +99,7 @@ def already_complete(release: dict, platform: str) -> bool:
     base = archive.removesuffix(".tar.gz")
     parts = sorted(n for n in names
                    if isinstance(n, str) and
-                   re.fullmatch(re.escape(archive) + r"\\.part[0-9]{2}", n))
+                   re.fullmatch(re.escape(archive) + r"\.part[0-9]{2}", n))
     if not parts or len(parts) > 40:
         return False
     expected = [archive + f".part{i:02d}" for i in range(1,len(parts)+1)]
