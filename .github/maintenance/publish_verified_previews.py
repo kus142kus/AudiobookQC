@@ -1,4 +1,4 @@
-"""Attach verified optional-platform packages to EXISTING public Beta 2.
+"""Attach verified optional-platform packages to EXISTING public Beta 3.
 
 This never creates/releases/deletes a release or changes tested core binaries.
 Linux application tarballs are reproduced byte-for-byte from a successful
@@ -20,9 +20,11 @@ import sys
 import tempfile
 
 REPO = "kus142kus/AudiobookQC"
-TAG = "v2.0.0-beta.2"
-PREVIEW_RUN = 47080594078
-RELEASE_SHA = "27d52afe9c25bec57c22c991765017aed48a8237"
+TAG = "v2.0.0-beta.3"
+# The source is not known before PR is merged. Both values are verified
+# AGAINST the live public release and native preview job, never trusted alone.
+PREVIEW_RUN = int(os.environ.get("AQC_PREVIEW_RUN_ID", "0") or "0")
+RELEASE_SHA = os.environ.get("AQC_EXPECTED_SOURCE_SHA", "")
 REQUIRED_CORE = (
     "AQC-Setup.exe","AQC-Setup.exe.sha256",
     "AQC-Model.zip","AQC-Model.zip.sha256",
@@ -58,11 +60,17 @@ def hash_of(path: Path):
 
 
 def verified_release():
+    global RELEASE_SHA
     release=api("releases/tags/"+TAG)
+    source=release.get("target_commitish")
     if (release.get("tag_name")!=TAG or release.get("draft") is not False
             or release.get("prerelease") is not True
-            or release.get("target_commitish")!=RELEASE_SHA):
-        raise RuntimeError("Not the exact verified original public Beta 2")
+            or not isinstance(source,str) or not re.fullmatch(r"[0-9a-f]{40}",source)
+            or (RELEASE_SHA and source!=RELEASE_SHA)):
+        raise RuntimeError("Not the exact verified original public Beta 3")
+    # New optional installers must come from the SAME successful source as
+    # published Mac/Windows; another main update is not silently accepted.
+    RELEASE_SHA=source
     names={a["name"]:a for a in release.get("assets",[])}
     if len(names)!=len(release.get("assets",[])):
         raise RuntimeError("Duplicate release asset names")
@@ -109,8 +117,29 @@ def already_complete(release: dict, platform: str) -> bool:
     return all(healthy(n) and healthy(n + ".sha256") for n in primary)
 
 
+def find_preview_run() -> int:
+    global PREVIEW_RUN
+    if PREVIEW_RUN:
+        return PREVIEW_RUN
+    # Either the verified core publisher or the preview may finish last.
+    # Discover an EXACT-SHA successful preview, never reuse Beta 2 artifacts.
+    recent=api("actions/workflows/platform-matrix-preview.yml/runs"
+               "?branch=main&status=success&per_page=30")
+    matches=[r for r in recent.get("workflow_runs",[])
+             if r.get("head_sha")==RELEASE_SHA
+             and r.get("head_branch")=="main"
+             and r.get("conclusion")=="success"]
+    if not matches:
+        print("PREVIEW_NOT_FINISHED_FOR_THIS_SOURCE",RELEASE_SHA[:12],flush=True)
+        return 0
+    PREVIEW_RUN=int(matches[0]["id"])
+    return PREVIEW_RUN
+
+
 def verify_preview(platform: str) -> bool:
     job_name=PLATFORMS[platform][0]
+    if not find_preview_run():
+        return False
     run=api(f"actions/runs/{PREVIEW_RUN}")
     if run.get("head_sha")!=RELEASE_SHA:
         raise RuntimeError("Preview does not match public release binary source")
@@ -235,7 +264,7 @@ exec "$folder/AudiobookQC" "$@"
     desktop=root/"usr/share/applications/audiobookqc-preview.desktop"
     desktop.parent.mkdir(parents=True,exist_ok=True)
     desktop.write_text(
-        "[Desktop Entry]\nType=Application\nName=AudiobookQC (Beta 2)\n"
+        "[Desktop Entry]\nType=Application\nName=AudiobookQC (Beta 3)\n"
         "Comment=Проверка озвучки аудиокниг; первая загрузка занимает несколько минут\n"
         "Exec=/usr/bin/audiobookqc-preview\nIcon=multimedia-player\n"
         "Terminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=true\n",
@@ -263,7 +292,15 @@ def upload(repo_release: dict, files: list[Path]):
 def publish(platform: str):
     if platform not in PLATFORMS:
         raise ValueError("Invalid preview platform")
-    verified=verified_release()
+    try:
+        verified=verified_release()
+    except RuntimeError as err:
+        # A preview can finish before the core publisher exposes its draft.
+        # This is expected, not a red/false-success release publication.
+        if "404" in str(err) or "Not Found" in str(err):
+            print("CORE_RELEASE_NOT_YET_PUBLIC_SKIP",TAG,flush=True)
+            return "not-ready"
+        raise
     if already_complete(verified,platform):
         print("AQC_OPTIONAL_PLATFORM_ALREADY_PUBLIC",platform,flush=True)
         return "already-published"
