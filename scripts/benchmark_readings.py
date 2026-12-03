@@ -40,6 +40,8 @@ KINDS = {
     'number': 'number', 'число': 'number', 'цифра': 'number',
     'name': 'name', 'имя': 'name',
     'stress': 'stress', 'ударение': 'stress',
+    'click': 'click', 'mouth_click': 'click', 'edit_pop': 'click',
+    'щелчок': 'click', 'щелчки': 'click',
     'sound': 'sound', 'звук': 'sound',
 }
 
@@ -124,14 +126,19 @@ def load_csv(path: str | Path, *, truth: bool = False,
             if not importance:
                 importance = 'high' if truth else 'review'
             lower = importance.casefold()
-            if lower in MINOR and not include_minor:
+            category = kind_name(pick(row, 'kind', 'type', 'category', 'тип', 'ошибка'))
+            # Even a low-confidence click can be a REAL defect. For QA, every
+            # click emitted by the detector counts towards precision/recall
+            # (including its false alarms). Silently filtering "review" clicks
+            # would manufacture artificially high accuracy.
+            if lower in MINOR and not include_minor and category != 'click':
                 ignored += 1
                 continue
             if lower not in IMPORTANT and lower not in MINOR:
                 raise ValueError(f'{path}:{rownum}: unknown importance {importance!r}; '
                                  'use high/major or review/minor')
             records.append(Finding(timestamp,
-                                   kind_name(pick(row, 'kind', 'type', 'category', 'тип', 'ошибка')),
+                                   category,
                                    pick(row, 'expected', 'original', 'по тексту', 'верно'),
                                    pick(row, 'heard', 'spoken', 'recognized', 'распознано', 'услышано'),
                                    importance=lower, source_row=rownum))
@@ -148,10 +155,15 @@ def match_all(truth: list[Finding], findings: list[Finding], *, tolerance: float
     # correctness, explicitly opt in to content matching against a fully
     # human-annotated expected/heard CSV.
     if strict_text:
+        # Audio clicks have no expected/heard WORDS; strict evaluation of
+        # their presence and timestamps is still possible. Other findings,
+        # including lexical stress, must have human-reviewed text.
         incomplete=[('truth',i) for i,x in enumerate(truth)
-                    if not x.expected.strip() or not x.heard.strip()]
+                    if x.kind != 'click' and
+                    (not x.expected.strip() or not x.heard.strip())]
         incomplete += [('finding',i) for i,x in enumerate(findings)
-                       if not x.expected.strip() or not x.heard.strip()]
+                       if x.kind != 'click' and
+                       (not x.expected.strip() or not x.heard.strip())]
         if incomplete:
             raise ValueError(f'Strict text requires expected AND heard for all rows; missing {incomplete[:5]}')
     def comparable_text(value: str) -> str:
@@ -167,8 +179,10 @@ def match_all(truth: list[Finding], findings: list[Finding], *, tolerance: float
                       if abs(t.time-f.time) <= tolerance
                       and (not strict_kind or t.kind == f.kind)
                       and (not strict_text or
-                           (comparable_text(t.expected) == comparable_text(f.expected)
-                            and comparable_text(t.heard) == comparable_text(f.heard)))]
+                           (t.kind == f.kind == 'click') or
+                           (t.kind != 'click' and f.kind != 'click' and
+                            comparable_text(t.expected) == comparable_text(f.expected) and
+                            comparable_text(t.heard) == comparable_text(f.heard)))]
         candidates.sort(key=lambda p: (p[1], p[0]))
         edges.append([i for i, _ in candidates])
     pred_to_truth: dict[int, int] = {}
@@ -215,7 +229,8 @@ def evaluate(truth: list[Finding], findings: list[Finding], *, tolerance: float 
     return {
         'policy': {'tolerance_seconds': tolerance, 'strict_kind': strict_kind,
                    'strict_text': strict_text,
-                   'metric_scope': ('timestamp, error type, and exact expected/heard text'
+                   'metric_scope': ('timestamp and category for clicks; timestamp, category, '
+                                    'exact expected/heard text for speech findings'
                                     if strict_text and strict_kind else
                                     'timestamp/type localization, NOT proof of correct words'),
                    'only_substantial_errors': ignored_truth >= 0 and ignored_findings >= 0},

@@ -102,6 +102,47 @@ class AccuracyBenchmarkTests(unittest.TestCase):
         self.assertEqual(stats['recall'],1.0)
         self.assertTrue(stats['policy']['strict_text'])
 
+    def test_strict_accuracy_measures_audio_clicks_without_dummy_words(self):
+        # A click has no "heard" word. Demanding fake text would make
+        # father click recall unmeasurable in the combined report.
+        truth=[
+            mod.Finding(40, 'click'),
+            mod.Finding(80, 'replacement', 'сказал', 'сделал'),
+        ]
+        predicted=[
+            mod.Finding(40.03, 'click', importance='review'),
+            mod.Finding(50, 'click', importance='review'),
+            mod.Finding(80.3, 'replacement', 'сказал', 'сделал'),
+        ]
+        result=mod.evaluate(truth,predicted,strict_kind=True,strict_text=True,
+                            duration_hours=.5,tolerance=1)
+        self.assertEqual(result['totals']['true_positive'],2)
+        self.assertEqual(result['totals']['false_positive'],1)
+        self.assertEqual(result['totals']['false_negative'],0)
+        self.assertEqual(result['false_alerts_per_hour'],2)
+        self.assertIn('clicks',result['policy']['metric_scope'])
+
+    def test_low_confidence_clicks_are_counted_not_filtered_out(self):
+        # No model candidate can disappear before measuring false alerts;
+        # minor word spelling may still be excluded as editorial noise.
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'mixed.csv'
+            path.write_text('time,kind,importance\n'
+                            '00:01:00,щелчок,review\n'
+                            '00:01:10,mouth_click,low\n'
+                            '00:01:20,звук,review\n'
+                            '00:01:30,замена,review\n',encoding='utf-8')
+            items, ignored=mod.load_csv(path)
+            self.assertEqual(len(items),2)
+            self.assertEqual({x.kind for x in items},{'click'})
+            self.assertEqual(ignored,2)
+
+    def test_click_never_matches_wrong_reading_with_same_timestamp(self):
+        words=[mod.Finding(60,'replacement','как','когда')]
+        clicks=[mod.Finding(60,'click')]
+        result=mod.evaluate(words,clicks,strict_text=True,strict_kind=False)
+        self.assertEqual(result['totals']['true_positive'],0)
+
     def test_strict_kind_prevents_bogus_category_success(self):
         truth = [self.F(10, 'negation')]
         predictions = [self.F(10, 'replacement')]
