@@ -309,6 +309,22 @@ def main(argv=None) -> int:
             from audiobook_qc.desktop_web import app_window
             _stage("AQC_GUI_IMPORT_OK")
             app_window(smoke=True)
+            # A packaged GUI can display and destroy a genuine window but
+            # deadlock at Py_FinalizeEx when pywebview leaves NON-DAEMON event
+            # callback threads alive. Require their shutdown explicitly;
+            # never emit success merely because the DOM/JS bridge loaded.
+            import threading
+            others = [t for t in threading.enumerate()
+                      if t is not threading.current_thread()
+                      and t.is_alive() and not t.daemon]
+            for t in others:
+                t.join(timeout=3)
+            dangling = [t.name for t in others if t.is_alive()]
+            if dangling:
+                _stage("AQC_GUI_LINGERING_NONDAEMON " + repr(dangling))
+                raise RuntimeError(
+                    "Native GUI closed but non-daemon Python threads remain: "
+                    + ", ".join(dangling))
             _stage("AQC_GUI_SMOKE_OK")
         else:
             try:
