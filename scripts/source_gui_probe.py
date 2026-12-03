@@ -21,7 +21,12 @@ TIMEOUT_SECONDS = 120
 
 
 def verify_source_gui(timeout: int = TIMEOUT_SECONDS) -> None:
-    with tempfile.TemporaryDirectory(prefix="aqc-source-gui-") as dirname:
+    # On Windows a hung Qt WebEngine helper can retain an open stdout file
+    # after we kill the parent. Cleanup must NOT hide the original fatal GUI
+    # timeout behind WinError 32 for the report or CI failure reason.
+    with tempfile.TemporaryDirectory(
+        prefix="aqc-source-gui-", ignore_cleanup_errors=(os.name == "nt")
+    ) as dirname:
         folder = Path(dirname)
         marker = folder / "progress.txt"
         output = folder / "output.txt"
@@ -41,7 +46,8 @@ def verify_source_gui(timeout: int = TIMEOUT_SECONDS) -> None:
                 stages = marker.read_text(encoding="utf-8", errors="replace") if marker.exists() else ""
                 log = output.read_text(encoding="utf-8", errors="replace")
                 raise RuntimeError(
-                    "Source GUI timed out; an actual Qt/WebKit window did not finish. "
+                    "Source GUI timed out: actual Qt/WebKit app did not EXIT cleanly, "
+                    "even if DOM/bridge success markers appeared. "
                     "No release may be published. Stages:\n" + stages[-3500:] +
                     "\nCaptured console:\n" + log[-3500:]
                 ) from exc
