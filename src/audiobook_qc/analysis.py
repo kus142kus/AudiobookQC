@@ -50,7 +50,6 @@ def high_impact_word_contrast(spoken: str, expected: str) -> bool:
     if a == b or (not a.isalpha() or not b.isalpha()):
         return False
     if (low_value_difference(spoken, expected)
-            or close_inflection_candidate(spoken, expected)
             or asr_vowel_uncertainty(spoken, expected)
             or asr_name_transcription_uncertainty(spoken, expected)):
         return False
@@ -644,7 +643,10 @@ def effective_severity(issue: dict) -> str:
         return 'high'
     if issue.get('project_variant_allowed'):
         return 'review'
-    if kind == 'replacement' and (
+    if kind == 'replacement' and not (
+            issue.get('dual_confirmed') and
+            high_impact_word_contrast(issue.get('spoken', ''), issue.get('expected', ''))
+        ) and (
             low_value_difference(issue.get('spoken', ''), issue.get('expected', ''))
             or close_inflection_candidate(issue.get('spoken', ''), issue.get('expected', ''))
             or asr_vowel_uncertainty(issue.get('spoken', ''), issue.get('expected', ''))
