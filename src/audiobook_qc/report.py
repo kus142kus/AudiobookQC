@@ -537,9 +537,15 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         row['review'] = reviews.get(item['id'], 'todo')
         rows.append(row)
 
+    # A two-model-confirmed reading finding is already in the primary
+    # correction list. Never repeat it under "unconfirmed" just because a
+    # morphological ending also resembles an ASR uncertainty.
+    primary_ids = {row.get('id') for row in rows}
     needs_listening = []
     for item in sorted(issues, key=lambda x: float(x.get('start', 0))):
-        if reviews.get(item.get('id')) == 'false' or item.get('project_variant_allowed'):
+        if (item.get('id') in primary_ids
+                or reviews.get(item.get('id')) == 'false'
+                or item.get('project_variant_allowed')):
             continue
         if (item.get('boundary_candidate') or item.get('alignment_failure')
             or item.get('long_discrepancy') or high_impact_unconfirmed(item) or
