@@ -11,7 +11,7 @@ import unittest
 from docx import Document
 
 from audiobook_qc.analysis import (
-    asr_vowel_uncertainty,
+    asr_vowel_uncertainty, asr_consonant_uncertainty,
     effective_severity,
     low_value_difference,
     pronunciation_equivalence,
@@ -51,7 +51,8 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             ("пассажир", "пасажир"),
         ):
             with self.subTest(expected=expected, spoken=spoken):
-                self.assertTrue(low_value_difference(spoken, expected))
+                self.assertFalse(low_value_difference(spoken, expected))
+                self.assertTrue(asr_consonant_uncertainty(spoken, expected))
                 self.assertEqual(effective_severity(candidate(expected, spoken)), "review")
 
     def test_new_tsy_tsi_surnames_and_ordinary_tokens(self):
@@ -81,6 +82,8 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
             ("войти", "выйти"),
             ("включить", "выключить"),
             ("примирение", "примерение"),
+            ("пребывать", "прибывать"),
+            ("преклонить", "приклонить"),
             ("когда", "как"),
             ("лиса", "леса"),
             ("пить", "петь"),
@@ -92,6 +95,14 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
                 self.assertFalse(low_value_difference(spoken, expected))
                 self.assertFalse(asr_vowel_uncertainty(spoken, expected))
                 self.assertEqual(effective_severity(candidate(expected, spoken)), "high")
+
+    def test_real_words_with_doubled_consonants_are_not_erased(self):
+        for expected, spoken in (("страна", "странна"), ("длина", "длинна"),
+                                 ("сумой", "суммой")):
+            with self.subTest(expected=expected, spoken=spoken):
+                self.assertFalse(low_value_difference(spoken, expected))
+                self.assertTrue(asr_consonant_uncertainty(spoken, expected))
+                self.assertEqual(effective_severity(candidate(expected, spoken)), "review")
 
     def test_name_consonant_e_to_eh_not_silently_equivalent(self):
         for expected, spoken in (("Надеть", "Надэть"), ("Ренева", "Рэнэва")):
@@ -123,8 +134,9 @@ class GeneralPhoneticSpellingRegression(unittest.TestCase):
                 self.assertNotIn(spelling, primary)
             self.assertIn("важность", primary)
             self.assertIn("фезиология", detailed)
-            for spelling in ("Натаниэль", "колона", "Циганов"):
+            for spelling in ("Натаниэль", "Циганов"):
                 self.assertNotIn(spelling, detailed)
+            self.assertIn("колона", detailed)
 
     def test_two_asr_decoders_are_not_acoustic_proof_of_a_name_error(self):
         item=candidate("Мариель", "Мариэль")
