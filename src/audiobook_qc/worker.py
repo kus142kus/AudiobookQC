@@ -710,7 +710,13 @@ def rescan_clicks(pid: str) -> dict:
                         wav, decode_start, cursor, finish, click_only=True)
                     new_clicks.extend(chunk_clicks)
                 chunk_file = job_dir(pid) / 'chunks' / f"p{part['index']:03d}_c{idx:03d}.json"
-                cached = read_json(chunk_file)
+                # Interrupted older versions may leave truncated checkpoint
+                # JSON. Rescan only needs the original saved audio and finished
+                # part result; a broken optional chunk cache is not fatal.
+                try:
+                    cached = read_json(chunk_file)
+                except (OSError, ValueError, TypeError):
+                    cached = None
                 if isinstance(cached, dict) and isinstance(cached.get('acoustic'), list):
                     cached['acoustic'] = [
                         x for x in cached['acoustic'] if x.get('kind') != 'click'
