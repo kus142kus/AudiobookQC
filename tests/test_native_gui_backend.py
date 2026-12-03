@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -34,6 +35,21 @@ class FakeWindow:
         self.destroyed = True
 
 
+def fake_pywebview(window):
+    """Provide the real pywebview namespace expected by Mac GUI startup.
+
+    Production installs a narrow webview.util.Thread shutdown policy;
+    a one-module fake raises ImportError before DOM/bridge smoke is exercised.
+    """
+    webview=types.ModuleType('webview')
+    webview.__path__=[]
+    util=types.ModuleType('webview.util')
+    util.Thread=threading.Thread
+    webview.util=util
+    webview.create_window=MagicMock(return_value=window)
+    return webview, util
+
+
 class NativeGuiBackendTests(unittest.TestCase):
     def test_native_windows_uses_qt_not_dotnet(self):
         self.assertEqual(desktop_web.preferred_gui_backend('win32'), 'qt')
@@ -60,14 +76,14 @@ class NativeGuiBackendTests(unittest.TestCase):
 
     def test_window_uses_selected_qt_backend(self):
         window = FakeWindow()
-        fake_webview=types.ModuleType('webview')
-        fake_webview.create_window=MagicMock(return_value=window)
+        fake_webview, fake_util=fake_pywebview(window)
         fake_webview.start=MagicMock()
         with patch.object(desktop_web, 'offline_environment'), patch.object(desktop_web, 'Bridge'), \
              patch.object(desktop_web, 'verify_gui_backend', return_value='qt'), \
              patch.object(desktop_web, 'preferred_gui_backend', return_value='qt'), \
              patch.object(desktop_web, 'bundled_html', return_value='<h1>test</h1>'), \
-             patch.dict(sys.modules, {'webview':fake_webview}):
+             patch.dict(sys.modules, {'webview':fake_webview,
+                                      'webview.util':fake_util}):
             desktop_web.app_window()
         self.assertEqual(fake_webview.start.call_args.kwargs['gui'],'qt')
         self.assertFalse(fake_webview.start.call_args.kwargs['http_server'])
@@ -78,8 +94,7 @@ class NativeGuiBackendTests(unittest.TestCase):
         for valid in (True, False):
             with self.subTest(valid=valid):
                 window = FakeWindow(js_ready=valid)
-                fake_webview=types.ModuleType('webview')
-                fake_webview.create_window=MagicMock(return_value=window)
+                fake_webview, fake_util=fake_pywebview(window)
                 def run_fake(func, **kwargs):
                     func()
                 fake_webview.start=MagicMock(side_effect=run_fake)
@@ -87,7 +102,8 @@ class NativeGuiBackendTests(unittest.TestCase):
                     patch.object(desktop_web, 'verify_gui_backend', return_value='qt'), \
                     patch.object(desktop_web, 'preferred_gui_backend', return_value='qt'), \
                     patch.object(desktop_web, 'bundled_html', return_value='<h1>test</h1>'), \
-                    patch.dict(sys.modules, {'webview':fake_webview}):
+                    patch.dict(sys.modules, {'webview':fake_webview,
+                                              'webview.util':fake_util}):
                     if valid:
                         desktop_web.app_window(smoke=True)
                     else:
