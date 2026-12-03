@@ -9,6 +9,7 @@ import tempfile
 import uuid
 import unittest
 import wave
+import subprocess
 
 import numpy as np
 from docx import Document
@@ -142,6 +143,29 @@ class ClickWaveformContract(unittest.TestCase):
             with self.subTest(noise_sigma=sigma):
                 noise = rng.normal(0, sigma, RATE * 4).astype(np.float32)
                 self.assertFalse(detect_clicks_pcm(noise, RATE, 0, 4))
+
+    def test_real_mp3_codec_does_not_hide_low_gain_click(self):
+        # Exercise the actual shipped FFmpeg MP3 decode pipeline. An impulse
+        # can become a short smeared waveform after lossy compression.
+        # No source recording and no internet/model download needed.
+        for gain in (.1, 1.0):
+            with self.subTest(gain=gain), tempfile.TemporaryDirectory() as td:
+                folder = Path(td)
+                sound = samples() * gain
+                sound[round(1.37 * RATE)] += .14 * gain
+                master = folder / 'master.wav'
+                mp3 = folder / 'encoded.mp3'
+                quality = folder / 'decoded-48k.wav'
+                write_wav(master, sound)
+                subprocess.run([worker.get_ffmpeg(), '-hide_banner', '-loglevel',
+                                'error', '-y', '-i', str(master), '-codec:a',
+                                'libmp3lame', '-qscale:a', '4', str(mp3)],
+                               check=True, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE,
+                               timeout=40, **worker.quiet_subprocess_kwargs())
+                worker.cut_audio(mp3, 0, 4, quality, sample_rate=48000, channels=2)
+                found = inspect_wav(quality, 0, 0, 4, click_only=True)
+                self.assertTrue(any(abs(x['start'] - 1.37) < .04 for x in found), found)
 
     def test_encoded_pop_like_smeared_transient_detected_at_48khz(self):
         x = samples()
