@@ -1,0 +1,65 @@
+# Explicit one-time safe housekeeping after a VERIFIED Mac/Windows release.
+# Never touch default/protected/unmerged branches or GitHub PR histories.
+name: AudiobookQC — clean merged PR branches
+
+on:
+  workflow_dispatch:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: audiobookqc-merged-branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       github.event.issue.title == 'AQC_CLEAN_MERGED_BRANCHES')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Require PUBLIC, complete, hashed Beta 2 before cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,re,subprocess
+          repo=os.environ['GITHUB_REPOSITORY']
+          result=subprocess.run(
+              ['gh','api',f'repos/{repo}/releases/tags/v2.0.0-beta.2'],
+              text=True,capture_output=True,check=True,timeout=60)
+          release=json.loads(result.stdout)
+          assert release.get('tag_name')=='v2.0.0-beta.2'
+          assert release.get('draft') is False and release.get('published_at')
+          assert release.get('prerelease') is True
+          needed=['AudiobookQC-Mac.dmg','AQC-Setup.exe','AQC-Model.zip']
+          assets={a['name']:a for a in release['assets']}
+          for n in needed:
+              for item in (n,n+'.sha256'):
+                  a=assets.get(item)
+                  assert a and a.get('state')=='uploaded', item
+                  assert re.fullmatch(r'sha256:[0-9a-f]{64}',a.get('digest') or ''),item
+                  assert 0 < a.get('size',0) < 2147483648,item
+          print('VERIFIED_BETA_2_PUBLIC_AND_COMPLETE',flush=True)
+          PY
+      - name: Run branch-cleanup destructive-operation safeguards
+        run: python -m unittest discover -s .github/maintenance -p 'test_prune_merged_branches.py' -v
+      - name: Show exact merged branches slated for removal
+        run: python .github/maintenance/prune_merged_branches.py
+      - name: Delete only merged-PR branches at their exact merged tip
+        run: python .github/maintenance/prune_merged_branches.py --apply
