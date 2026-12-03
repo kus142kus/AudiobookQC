@@ -17,7 +17,7 @@ class ArmPreviewSafety(unittest.TestCase):
         self.assertIn('runner: ubuntu-24.04-arm',text)
         self.assertIn('test "$(uname -m)" = "${{ matrix.machine }}"',text)
         self.assertIn('xvfb-run -a python scripts/check_bundle.py',text)
-        self.assertIn('AQC-Linux-ARM64-PREVIEW',text)
+        self.assertIn('name: AQC-${{ matrix.target }}-PREVIEW',text)
         self.assertNotIn('softprops/action-gh-release',text)
         self.assertNotIn('gh release upload',text)
         self.assertNotIn('contents: write',text)
