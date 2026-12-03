@@ -69,7 +69,7 @@
 </head>
 <body>
   <header class="header"><div class="wrap"><nav>
-    <a class="logo" href="./"><span class="logo-icon" aria-hidden="true">◇</span> AudiobookQC</a>
+    <span class="logo" aria-label="AudiobookQC"><span class="logo-icon" aria-hidden="true">◇</span> AudiobookQC</span>
     <div class="nav-links"><a href="#downloads">Скачать</a><a href="#how">Как работает</a><a href="#help">Помощь</a></div>
   </nav></div></header>
   <div class="hero"><div class="wrap">
@@ -201,13 +201,13 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 1 пока не опубликована';
-        $('footer-version').textContent=mac?'версия 2.0 Beta 1':'предварительная версия';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 2 пока не опубликована';
+        $('footer-version').textContent=mac?'версия 2.0 Beta 2':'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
         $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
-        $('footer-version').textContent='версия 2.0 Beta 1';
+        $('footer-version').textContent='версия 2.0 Beta 2';
       }finally{clearTimeout(timeout);}
     }
     check();
