@@ -299,6 +299,11 @@ def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
     if {a[:3], b[:3]} == {"пре", "при"}:
         # Valid meaning-changing prefixes: пребывать/прибывать.
         return False
+    if (a.endswith(("ение", "ания")) and b.endswith(("ение", "ания"))
+            and a[-4:] == b[-4:]):
+        # Same abstract-noun ending but different root can encode a different
+        # meaning: примирение/примерение. Do not blanket-downgrade it.
+        return False
     positions = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
     if not positions or len(positions) > (2 if len(a) >= 11 else 1):
         return False
@@ -423,6 +428,18 @@ def pronunciation_equivalence(spoken: str, expected: str) -> str | None:
         return "Различие регистра, ё/е или пунктуации"
     if {a, b} & {"не", "ни", "нет", "без"}:
         return None
+    # Declension-aware abbreviation expansions: 'г-на' is read aloud as
+    # 'господина'. The exact pair is a format convention, not a misreading.
+    # Never normalize an abbreviation to an incompatible grammatical case.
+    expansions = {
+        "г-н": "господин", "г-на": "господина",
+        "г-ну": "господину", "г-ном": "господином",
+        "г-жа": "госпожа", "г-жи": "госпожи",
+        "г-же": "госпоже", "г-жу": "госпожу",
+        "д-р": "доктор", "св": "святой",
+    }
+    if expansions.get(a) == b or expansions.get(b) == a:
+        return "Общепринятое раскрытие сокращения при чтении"
     convention = _asr_orthography_convention(spoken, expected)
     if convention:
         return convention
