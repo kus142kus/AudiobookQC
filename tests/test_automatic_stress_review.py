@@ -46,7 +46,8 @@ class StressReferenceTests(unittest.TestCase):
         self.assertEqual(forms['княгиня']['accent'],1)
         self.assertEqual(forms['лиса']['accent'],1)
         self.assertEqual(glossary_lines('ли+са')['лиса']['accent'],0)
-        self.assertIsNone(glossary_lines('Потёмкин')['потемкин']['accent'])
+        self.assertEqual(glossary_lines('Потёмкин')['потемкин']['accent'], 1)
+        self.assertIsNone(glossary_lines('за́мёк')['замек']['accent'])
 
     def test_manuscript_yo_and_acute_are_auto_read_without_user_dictionary(self):
         entries=auto_accented_targets('Потёмкин открыл тяжёлую дверь. За́мок стоял. Москва ждала.')
