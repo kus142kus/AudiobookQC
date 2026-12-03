@@ -66,7 +66,13 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     # between syllables as well as over quiet speech.
     denominator = np.maximum(background, .00015)
     contrast = peak / denominator
-    hits = np.flatnonzero((peak >= .008) & (contrast >= 3.7))
+    # A quiet audiobook may be 20 dB below a normalized recording.
+    # Require EXTRA local contrast for weaker impulses instead of rejecting
+    # every pop below a single full-scale amplitude threshold. This remains
+    # a candidate detector, not proof: reviewers should listen to the crop.
+    ordinary = (peak >= .008) & (contrast >= 3.7)
+    quiet = (peak >= .0018) & (contrast >= 7.0)
+    hits = np.flatnonzero(ordinary | quiet)
     if hits.size == 0:
         return []
     # Collapse multiple frames from the same click/reverb tail, keeping

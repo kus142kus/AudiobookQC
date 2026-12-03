@@ -259,7 +259,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         env:
-          AQC_RELEASE_TAG: v2.0.0-beta.5
+          AQC_RELEASE_TAG: v2.0.0-beta.6
         run: python scripts/build_installer.py --prepare
       - name: Build one-click Windows installer with automatic model installation
         if: runner.os == 'Windows'
@@ -320,7 +320,7 @@ jobs:
   release:
     name: Publish tested one-click beta (explicit opt-in only)
     env:
-      AQC_RELEASE_TAG: v2.0.0-beta.5
+      AQC_RELEASE_TAG: v2.0.0-beta.6
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.publish_beta == true
     runs-on: ubuntu-24.04

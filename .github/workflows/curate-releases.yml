@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Determine whether the full Beta 5 Mac Windows Intel Linux package is public
+      - name: Determine whether the full Beta 6 Mac Windows Intel Linux package is public
         id: readiness
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,11 +56,11 @@ jobs:
               p=subprocess.run(['gh','api',f'repos/{repo}/{path}'],
                                capture_output=True,text=True,timeout=60)
               return json.loads(p.stdout) if p.returncode==0 else None
-          release=get('releases/tags/v2.0.0-beta.5')
+          release=get('releases/tags/v2.0.0-beta.6')
           main=get('commits/main')
           ready=bool(release and main and
                      release.get('target_commitish')==main.get('sha') and
-                     release.get('tag_name')=='v2.0.0-beta.5' and
+                     release.get('tag_name')=='v2.0.0-beta.6' and
                      release.get('draft') is False and
                      release.get('prerelease') is True)
           if ready:

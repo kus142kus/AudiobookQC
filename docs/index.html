@@ -81,7 +81,7 @@
   </div></div>
   <main class="wrap">
     <section class="sheet" id="downloads" aria-labelledby="downloads-title">
-      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 5 · проверка доступности</span></div>
+      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 6 · проверка доступности</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
@@ -138,10 +138,10 @@
     };
     // Never direct users to deleted hash-tag releases or unverified links.
     // Switch ALL OS together. Keep the fully verified Beta 2 available
-    // until the new short-tagged Beta 5 has every OS installer and checksum.
+    // until the new short-tagged Beta 6 has every OS installer and checksum.
     // Never use arbitrary RC or hashed pre-release fallback links.
-    const expectedTag='v2.0.0-beta.5';
-    const previousTag='v2.0.0-beta.4';
+    const expectedTag='v2.0.0-beta.6';
+    const previousTag='v2.0.0-beta.5';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать DMG', 'linux-x64':'Другой Linux · .sh','linux-arm64':'Другой Linux · .sh',
       'linux-x64-deb':'Установить .deb','linux-arm64-deb':'Установить .deb'};
@@ -232,7 +232,7 @@
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
         $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
-        $('footer-version').textContent='версия 2.0 Beta 5';
+        $('footer-version').textContent='версия 2.0 Beta 6';
       }finally{clearTimeout(timeout);}
     }
     check();

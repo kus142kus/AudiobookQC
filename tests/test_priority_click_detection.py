@@ -9,6 +9,7 @@ import tempfile
 import uuid
 import unittest
 import wave
+import subprocess
 
 import numpy as np
 from docx import Document
@@ -125,6 +126,46 @@ class ClickWaveformContract(unittest.TestCase):
                 for pos in (1.2, 2.3):
                     self.assertTrue(any(abs(x['start'] - pos) <= .012
                                         for x in found), found)
+
+    def test_quiet_recording_preserves_click_but_not_clean_voice(self):
+        for gain in (.1, .2, 1.0):
+            with self.subTest(gain=gain):
+                x = samples() * gain
+                self.assertFalse(detect_clicks_pcm(x, RATE, 0, 4))
+                x[round(1.37 * RATE)] += .035 * gain
+                found = detect_clicks_pcm(x, RATE, 0, 4)
+                self.assertEqual(len(found), 1, found)
+                self.assertAlmostEqual(found[0]['start'], 1.37, delta=.015)
+        # Background-only hiss, even at multiple low levels, is not
+        # converted into dozens of narrator corrections by the new floor.
+        rng = np.random.default_rng(430)
+        for sigma in (.001, .003, .009):
+            with self.subTest(noise_sigma=sigma):
+                noise = rng.normal(0, sigma, RATE * 4).astype(np.float32)
+                self.assertFalse(detect_clicks_pcm(noise, RATE, 0, 4))
+
+    def test_real_mp3_codec_does_not_hide_low_gain_click(self):
+        # Exercise the actual shipped FFmpeg MP3 decode pipeline. An impulse
+        # can become a short smeared waveform after lossy compression.
+        # No source recording and no internet/model download needed.
+        for gain in (.1, 1.0):
+            with self.subTest(gain=gain), tempfile.TemporaryDirectory() as td:
+                folder = Path(td)
+                sound = samples() * gain
+                sound[round(1.37 * RATE)] += .14 * gain
+                master = folder / 'master.wav'
+                mp3 = folder / 'encoded.mp3'
+                quality = folder / 'decoded-48k.wav'
+                write_wav(master, sound)
+                subprocess.run([worker.get_ffmpeg(), '-hide_banner', '-loglevel',
+                                'error', '-y', '-i', str(master), '-codec:a',
+                                'libmp3lame', '-qscale:a', '4', str(mp3)],
+                               check=True, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE,
+                               timeout=40, **worker.quiet_subprocess_kwargs())
+                worker.cut_audio(mp3, 0, 4, quality, sample_rate=48000, channels=2)
+                found = inspect_wav(quality, 0, 0, 4, click_only=True)
+                self.assertTrue(any(abs(x['start'] - 1.37) < .04 for x in found), found)
 
     def test_encoded_pop_like_smeared_transient_detected_at_48khz(self):
         x = samples()
@@ -254,6 +295,10 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                     worker.write_json(base/'chunks'/f'p{i:03d}_c000.json',
                                       {'start':part['start'],'end':part['end'],
                                        'words':[],'acoustic':[stale]})
+                # Simulate the power-loss bug from older builds: one
+                # checkpoint is unreadable, yet finished part and ORIGINAL
+                # audiobook remain intact. Rechecking clicks must not fail.
+                (base/'chunks'/'p002_c000.json').write_text('{broken', encoding='utf-8')
                 result=worker.rescan_clicks(pid)
                 self.assertEqual(result['click_candidates'],2)
                 all_issues=worker.all_issues(pid)
