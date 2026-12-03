@@ -17,6 +17,7 @@ from .analysis import (effective_severity, low_value_difference, pronunciation_e
                        asr_vowel_uncertainty, asr_consonant_uncertainty,
                        asr_name_transcription_uncertainty, asr_vowel_devoicing_uncertainty,
                        asr_cluster_devoicing_uncertainty, close_inflection_candidate,
+                       high_impact_word_contrast,
                        chapter_heading_candidate, tokenize, normalize)
 from .verification import phrase_in
 from .offline import bundled_root, offline_environment
@@ -306,8 +307,10 @@ def classify_independent(issue: dict, second_text: str) -> dict:
     # Two text decoders agreeing on a weak vowel or close word ending does
     # not independently prove what vowel the narrator actually pronounced.
     # Preserve the hypothesis for listening, not for automatic rerecording.
-    if issue['kind'] == 'replacement' and (close_inflection_candidate(spoken, expected)
-                                           or asr_consonant_uncertainty(spoken, expected)
+    if (issue['kind'] == 'replacement'
+            and not high_impact_word_contrast(spoken, expected)
+            and (close_inflection_candidate(spoken, expected)
+                 or asr_consonant_uncertainty(spoken, expected)
                                            or asr_name_transcription_uncertainty(spoken, expected)
                                            or asr_cluster_devoicing_uncertainty(spoken, expected)
                                            or asr_vowel_devoicing_uncertainty(spoken, expected)
@@ -440,6 +443,11 @@ def verify_with_gigaam(second_model, audio: Path, issues: list[dict], duration: 
         if kind == 'replacement':
             # Meaning-changing words and structural mistakes outrank
             # uncertain Russian endings and chapter labels.
+            if high_impact_word_contrast(spoken, expected):
+                # Wrong verbal prefix/gender or a changed question is a
+                # meaningful single-word candidate, NOT a mere inflection.
+                # Still require acoustic corroboration to confirm it.
+                return 135 if has_context else 75
             if close_inflection_candidate(spoken, expected):
                 return 22
             if (asr_vowel_uncertainty(spoken, expected)
