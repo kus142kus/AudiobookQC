@@ -127,7 +127,7 @@ def get_release(repo: str, tag: str, commit_sha: str, *,
     elif create:
         release = cli_api(f'repos/{repo}/releases', method='POST', fields=[
             'tag_name=' + tag, 'target_commitish=' + commit_sha,
-            'name=AudiobookQC ' + tag + ' (test release)',
+            'name=' + ('AudiobookQC 2.0 Beta 1 — Mac (M1–M4) / Windows x64'\n                      if tag == 'v2.0.0-beta.1' else 'AudiobookQC ' + tag + ' (test release)'),
             'body=' + notes,
             'draft=true', 'prerelease=true'
         ])
