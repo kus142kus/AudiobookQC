@@ -17,7 +17,7 @@ from docx import Document
 from audiobook_qc.analysis import (
     effective_severity, high_impact_unconfirmed, low_value_difference,
     pronunciation_equivalence, asr_vowel_uncertainty,
-    fragile_negation_segmentation,
+    asr_consonant_uncertainty, fragile_negation_segmentation,
 )
 from audiobook_qc.report import generate_report
 
@@ -70,18 +70,23 @@ class RealFatherReportRegression(unittest.TestCase):
         self.assertEqual(sum(effective_severity(x)=='high' for x in items),1)
         self.assertEqual([(x['expected'],x['spoken']) for x in items if effective_severity(x)=='high'],
                          [('важность','важная')])
-        self.assertEqual(sum(low_value_difference(x['spoken'],x['expected']) for x in items),16)
+        self.assertEqual(sum(low_value_difference(x['spoken'],x['expected']) for x in items),15)
         self.assertEqual(sum(asr_vowel_uncertainty(x['spoken'],x['expected']) for x in items),2)
 
     def test_asr_name_and_spelling_variants_do_not_become_narrator_errors(self):
         pairs=[('Габриель','Габриэль'), ('Габриеля','Габриэля'),
                ('Габриелю','Габриэлю'), ('Габриелем','Габриэлем'),
-               ('аббату','абату'),('Цыбуля','Цибуля'),('Цыбули','Цибули')]
+               ('Цыбуля','Цибуля'),('Цыбули','Цибули')]
         for old,new in pairs:
             with self.subTest(old=old,new=new):
                 self.assertTrue(pronunciation_equivalence(old,new))
                 self.assertTrue(low_value_difference(old,new))
                 self.assertEqual(effective_severity(issue(1,'00:00:10',old,new)),'review')
+
+    def test_double_b_is_reviewable_not_a_certified_homophone(self):
+        self.assertFalse(low_value_difference('аббату','абату'))
+        self.assertTrue(asr_consonant_uncertainty('аббату','абату'))
+        self.assertEqual(effective_severity(issue(1,'00:01:40','аббату','абату')),'review')
 
     def test_uncertain_church_vowel_can_still_be_in_optional_review(self):
         self.assertTrue(asr_vowel_uncertainty('ризницу','резницу'))
