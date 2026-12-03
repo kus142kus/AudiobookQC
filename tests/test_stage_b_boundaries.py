@@ -38,6 +38,49 @@ class IntermediateJointTests(unittest.TestCase):
                 self.assertEqual(joint[0]["severity"], "review")
                 self.assertEqual(joint[0]["missing_word_count"], count)
 
+
+    def test_long_boundary_gap_preserves_every_original_word_in_word(self):
+        # A 70-word omitted paragraph at a 20-minute joint used to be
+        # silently shortened to 38 words even in the optional full Word.
+        missing = self.book[170:240]
+        issues, _, _ = compare(
+            self.book, spoken(self.book[240:365], 1200),
+            cursor=self.cursor, prev_tail_words=self.first[-50:],
+            part_start=1200, part_end=2400, is_final_part=False)
+        candidates = [i for i in issues if i.get('boundary_edge') == 'part_joint']
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]['missing_word_count'], 70)
+        self.assertEqual(candidates[0]['expected'], ' '.join(missing))
+        with tempfile.TemporaryDirectory() as td:
+            for scope in ('essential', 'full'):
+                output = Path(td) / (scope + '.docx')
+                generate_report(
+                    output,
+                    {'audio_name': 'book.mp3', 'text_name': 'book.docx',
+                     'report_policy': 'dual-gigaam'},
+                    issues, 1200, 2400, scope=scope)
+                doc = Document(output)
+                paragraphs = '\\n'.join(p.text for p in doc.paragraphs)
+                self.assertIn('Полный текст длинных фрагментов', paragraphs)
+                self.assertIn('ПО РУКОПИСИ: ' + ' '.join(missing), paragraphs)
+
+    def test_beginning_and_ending_gaps_retain_full_manuscript_evidence(self):
+        cases = [
+            (0, spoken(self.book[60:160]), 'start', self.book[:60],
+             0, 1200),
+            (200, spoken(self.book[200:430], 1200), 'end',
+             self.book[430:], 1200, 2400),
+        ]
+        for cursor, words, edge, missing, start, end in cases:
+            with self.subTest(edge=edge):
+                issues, _, _ = compare(
+                    self.book, words, cursor=cursor, part_start=start,
+                    part_end=end, is_final_part=(edge == 'end'))
+                candidates = [i for i in issues if i.get('boundary_edge') == edge]
+                self.assertEqual(len(candidates), 1)
+                self.assertEqual(candidates[0]['expected'], ' '.join(missing))
+                self.assertEqual(candidates[0]['missing_word_count'], len(missing))
+
     def test_contiguous_parts_do_not_warn(self):
         issues, _, _ = compare(
             self.book, spoken(self.book[170:290], 1200),
