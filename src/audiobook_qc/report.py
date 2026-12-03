@@ -20,7 +20,7 @@ from docx.shared import Cm, Pt, RGBColor
 
 from .analysis import (fmt_time, effective_severity, low_value_difference,
                        close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
-                       high_impact_unconfirmed)
+                       high_impact_unconfirmed, high_impact_word_contrast)
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -495,6 +495,10 @@ def _listening_priority(item: dict) -> int:
         words = {normalize(w) for w in tokenize(spoken + ' ' + expected)}
         if words & {'не', 'ни', 'нет', 'без'}:
             return 390
+        if high_impact_word_contrast(spoken, expected):
+            # A serious ONE-word change remains only a listening hypothesis
+            # when two speech models disagree; cap via essential review queue.
+            return 395
         return 200 + min(30, len(tokenize(expected)))
     if kind == 'extra':
         return 120 + min(30, len(tokenize(spoken)))
