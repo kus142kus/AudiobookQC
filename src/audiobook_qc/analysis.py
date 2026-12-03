@@ -368,7 +368,13 @@ def asr_vowel_uncertainty(spoken: str, expected: str) -> bool:
     # Inflection at the word ending can change agreement, tense, and meaning.
     if any(i < 1 or i >= len(a) - 2 for i in positions):
         return False
-    vowel_pairs = {frozenset(("е", "и")), frozenset(("о", "а"))}
+    # E/Ya may converge in weak Russian syllables in some names and
+    # dialects, but spelling alone does NOT prove identical pronunciation.
+    # Demote only an INTERNAL single-vowel transcription hypothesis for
+    # acoustic review; never erase it from the full journal or suppress
+    # meaning-changing short words, endings or multiple-word phrases.
+    vowel_pairs = {frozenset(("е", "и")), frozenset(("о", "а")),
+                   frozenset(("е", "я"))}
     # E/Э is a review-only ambiguous spelling for a probable proper name
     # even after a consonant. Unlike equivalent spellings after a vowel,
     # this may represent a real different sound.
