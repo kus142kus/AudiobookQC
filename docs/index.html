@@ -137,9 +137,10 @@
       'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh']}
     };
     // Never direct users to deleted hash-tag releases or unverified links.
-    // Switch ALL OS together. Keep the fully verified Beta 2 available
-    // until the new short-tagged Beta 7 has every OS installer and checksum.
-    // Never use arbitrary RC or hashed pre-release fallback links.
+    // Mac Apple Silicon + Windows must come from ONE verified release.
+    // Optional Intel/Linux previews may come from older verified releases,
+    // clearly identified by their OWN version; they never block core downloads.
+    // Never use arbitrary RC / hashed release tags or unverified links.
     const expectedTag='v2.0.0-beta.7';
     const previousTag='v2.0.0-beta.6';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
@@ -202,10 +203,21 @@
       }
     }
     function pick(releases,id){
-      const complete=tag=>releases.find(r=>r.tag_name===tag &&
-        Object.keys(models).every(platform=>compatible(r,platform)));
-      const release=complete(expectedTag)||complete(previousTag);
-      return release&&compatible(release,id)?release:null;
+      // A published release must contain BOTH core platforms and their
+      // checksums before either download button changes version.
+      // Other OS previews have separate verified manifests.
+      const numeric=r=>r&&!r.draft&&
+        /^v2[.]0[.]0-beta[.][0-9]+$/.test(r.tag_name||'');
+      const available=releases.filter(numeric);
+      const coreReady=r=>compatible(r,'mac')&&compatible(r,'windows');
+      const byTag=tag=>available.find(r=>r.tag_name===tag&&coreReady(r));
+      const core=byTag(expectedTag)||byTag(previousTag)||
+                 available.find(coreReady)||null;
+      if(id==='mac'||id==='windows')return core;
+      // Preserve same-version optional packages when available; otherwise
+      // use the newest independently verified PREVIEW, not a broken URL.
+      if(core&&compatible(core,id))return core;
+      return available.find(r=>compatible(r,id))||null;
     }
     async function check(){
       const controller=new AbortController();
@@ -225,9 +237,10 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        const version=mac&&mac.tag_name===expectedTag?'3':'2';
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta '+version+' · предварительная версия':'Проверенный комплект пока недоступен';
-        $('footer-version').textContent=mac?'версия 2.0 Beta '+version:'предварительная версия';
+        const match=mac&&mac.tag_name.match(/beta[.]([0-9]+)$/);
+        const version=match&&match[1];
+        $('release-status').textContent=version?'AudiobookQC 2.0 Beta '+version+' · предварительная версия':'Проверенный комплект пока недоступен';
+        $('footer-version').textContent=version?'версия 2.0 Beta '+version:'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
