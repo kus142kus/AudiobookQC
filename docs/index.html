@@ -80,16 +80,16 @@
   </div></div>
   <main class="wrap">
     <section class="sheet" id="downloads" aria-labelledby="downloads-title">
-      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta · проверенная сборка</span></div>
+      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 1 · проверка доступности</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
-          <a class="btn" id="mac" href="https://github.com/kus142kus/AudiobookQC/releases/download/v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b/AudiobookQC-Mac.dmg">↓ Скачать для Mac</a>
+          <a class="btn" id="mac" aria-disabled="true">↓ Скачать для Mac</a>
           <div class="hint" id="mac-hint">Открой DMG и перенеси AudiobookQC в «Программы».</div>
         </article>
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⊞</span>Windows</div><span class="tag">10 / 11 · x64</span></div>
           <h3>Для Windows</h3><p>Один установщик EXE для компьютеров с Intel или AMD. При первой установке потребуется интернет.</p><div class="grow"></div>
-          <a class="btn" id="windows" href="https://github.com/kus142kus/AudiobookQC/releases/download/v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b/AQC-Setup.exe">↓ Скачать для Windows</a>
+          <a class="btn" id="windows" aria-disabled="true">↓ Скачать для Windows</a>
           <div class="hint" id="windows-hint">Не скачивай архив модели отдельно.</div>
         </article>
       </div>
@@ -98,10 +98,10 @@
     <section class="section" aria-labelledby="others-title">
       <h2 id="others-title">Другие операционные системы</h2><p class="section-lead">Экспериментальные версии. Если не знаешь архитектуру своего компьютера, сначала посмотри её в настройках ОС.</p>
       <div class="alternatives">
-        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">⌘</div><div><strong>Mac Intel</strong><span class="note">Для старых Mac на процессоре Intel · DMG</span></div></div><a id="intel" class="small-btn" href="https://github.com/kus142kus/AudiobookQC/releases/download/v1.0.0-rc.2-m4.1/AudiobookQC-Mac-Intel-PREVIEW.dmg">Скачать</a></div>
-        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Для компьютеров Intel / AMD · скрипт установки</span></div></div><a id="linux-x64" class="small-btn" href="https://github.com/kus142kus/AudiobookQC/releases/download/v1.0.0-rc.2-m4.1/AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh">Скачать</a></div>
+        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">⌘</div><div><strong>Mac Intel</strong><span class="note">Для старых Mac на процессоре Intel · DMG</span></div></div><a id="intel" class="small-btn" aria-disabled="true">Скачать</a></div>
+        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Для компьютеров Intel / AMD · скрипт установки</span></div></div><a id="linux-x64" class="small-btn" aria-disabled="true">Скачать</a></div>
         <div class="linux-guide" id="guide-x64">Скачай файл установки, затем в терминале Linux выполни:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh</code><br>Файл сам скачает части приложения и проверит их контрольные суммы.</div>
-        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">Для компьютеров на ARM64 · скрипт установки</span></div></div><a id="linux-arm64" class="small-btn" href="https://github.com/kus142kus/AudiobookQC/releases/download/v1.0.0-rc.2-m4.1/AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh">Скачать</a></div>
+        <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">Для компьютеров на ARM64 · скрипт установки</span></div></div><a id="linux-arm64" class="small-btn" aria-disabled="true">Скачать</a></div>
         <div class="linux-guide" id="guide-arm64">Скачай файл установки, затем в терминале Linux выполни:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh</code><br>Файл сам скачает части приложения и проверит их контрольные суммы.</div>
       </div>
       <p class="warning">Для Windows ARM64 отдельной нативной версии нет. Возможен запуск x64-приложения через эмуляцию Windows 11 ARM64; полная совместимость пока не подтверждена.</p>
@@ -133,15 +133,9 @@
       'linux-x64':{name:'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-x64-PREVIEW.tar.gz.part01']},
       'linux-arm64':{name:'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01']}
     };
-    // These are previously verified public assets; never invent future links.
-    // Fallback is deliberately identified as an unverified-for-freshness release.
-    const fallback={
-      mac:'v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b',
-      windows:'v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b',
-      intel:'v1.0.0-rc.2-m4.1',
-      'linux-x64':'v1.0.0-rc.2-m4.1',
-      'linux-arm64':'v1.0.0-rc.2-m4.1'
-    };
+    // Never direct users to deleted hash-tag releases or unverified links.
+    // The page enables downloads only from the verified short-tag release.
+    const expectedTag='v2.0.0-beta.1';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать', 'linux-x64':'Скачать','linux-arm64':'Скачать'};
     const $=id=>document.getElementById(id);
@@ -187,7 +181,7 @@
       }
     }
     function pick(releases,id){
-      return releases.find(r=>compatible(r,id));
+      return releases.find(r=>r.tag_name===expectedTag&&compatible(r,id));
     }
     async function check(){
       const controller=new AbortController();
@@ -207,13 +201,13 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'Mac: '+mac.tag_name+' · тестовая версия':'Актуальных Mac-сборок нет';
-        $('footer-version').textContent=mac?'версия '+mac.tag_name:'предварительная версия';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 1 · предварительная версия':'Проверенная Beta 1 пока не опубликована';
+        $('footer-version').textContent=mac?'версия 2.0 Beta 1':'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
-        for(const id of Object.keys(models))setLink(id,fallback[id],true);
-        $('release-status').textContent='GitHub недоступен: ссылки на предыдущие проверенные релизы';
-        $('footer-version').textContent='релиз-кандидат';
+        for(const id of Object.keys(models))setLink(id,null,true);
+        $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
+        $('footer-version').textContent='версия 2.0 Beta 1';
       }finally{clearTimeout(timeout);}
     }
     check();
