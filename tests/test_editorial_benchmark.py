@@ -127,11 +127,11 @@ class AccuracyBenchmarkTests(unittest.TestCase):
         # minor word spelling may still be excluded as editorial noise.
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/'mixed.csv'
-            path.write_text('time,kind,importance\\n'
-                            '00:01:00,щелчок,review\\n'
-                            '00:01:10,mouth_click,low\\n'
-                            '00:01:20,звук,review\\n'
-                            '00:01:30,замена,review\\n',encoding='utf-8')
+            path.write_text('time,kind,importance\n'
+                            '00:01:00,щелчок,review\n'
+                            '00:01:10,mouth_click,low\n'
+                            '00:01:20,звук,review\n'
+                            '00:01:30,замена,review\n',encoding='utf-8')
             items, ignored=mod.load_csv(path)
             self.assertEqual(len(items),2)
             self.assertEqual({x.kind for x in items},{'click'})
