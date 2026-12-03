@@ -76,7 +76,7 @@ def glossary_lines(raw: str) -> dict:
         norm = clean(line)
         if not re.fullmatch(r'[а-яё]+(?:[- ][а-яё]+)*', norm):
             continue
-        entries[norm] = {'display':line,'accent':_stress_vowel_index(line)}
+        entries[norm] = {'display':line,'accent':_stress_vowel_index(line, auto_yo=True)}
     return entries
 
 
