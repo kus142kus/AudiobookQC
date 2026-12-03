@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import worker
 from .analysis import fmt_time, effective_severity, high_impact_unconfirmed
+from .report import ADVISORY_KINDS
 from .desktop import create_project, list_projects, delete_saved_project, ClipPlayer
 from .offline import DEFAULT_MODEL, offline_environment
 
@@ -132,6 +133,10 @@ class Bridge:
         filtered = []
         for issue in issues:
             if not uncertain:
+                # Sound-event and speculative stress hints live in the
+                # optional journal, not among narrator corrections.
+                if issue.get('kind') in ADVISORY_KINDS:
+                    continue
                 # The normal list is the concise, high-priority queue.
                 # Previously 'verification_skip == budget' bypassed both
                 # severity and independent-confirmation gates, displaying
@@ -166,6 +171,7 @@ class Bridge:
                   "count": p.get("issue_count", 0)} for p in job.get("parts", [])]
         def selected_high(issue):
             return (effective_severity(issue) == 'high'
+                    and issue.get('kind') not in ADVISORY_KINDS
                     and not issue.get('project_variant_allowed')
                     and reviews.get(issue.get('id')) != 'false'
                     and (job.get('report_policy') != 'dual-gigaam'
