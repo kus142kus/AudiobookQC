@@ -253,6 +253,11 @@ def _append_advisory(table, item, no):
     _cell(row.cells[1], CATEGORIES.get(item.get('kind'), 'Проверить звук'),
           size=9.6, bold=True)
     _cell(row.cells[2], _event_explanation(item), size=8.8)
+    if item.get('kind') == 'stress':
+        _extra(row.cells[2],
+               'По рукописи: ' + str(item.get('expected', '—')) +
+               ' · Распознано: ' + str(item.get('spoken', '—')),
+               size=8.7, before=5)
     _extra(row.cells[2], 'Не подтверждено — прослушать.', size=8.2,
            color='amber_text', bold=True, before=4)
 
@@ -542,6 +547,20 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                 pending_ids.add(item.get('id'))
 
     if scope == 'essential':
+        # Include only a tiny, clearly UNCONFIRMED lexical-stress queue in
+        # father's short Word. Generic ambiguous words without acoustic
+        # evidence and incidental background noises stay in the FULL journal.
+        # This is NOT a machine-certified list of wrong spoken accents.
+        stress_candidates = [
+            item for item in advisory
+            if item.get('kind') == 'stress'
+            and item.get('stress_signal') in (
+                'meaningful_yo_contrast', 'acoustic_energy_mismatch')
+        ]
+        stress_candidates.sort(key=lambda item: (
+            0 if item.get('stress_signal') == 'meaningful_yo_contrast' else 1,
+            float(item.get('start', 0))))
+        advisory = stress_candidates[:6 if final else 3]
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
         # warnings remain visible even without independent confirmation.
@@ -557,7 +576,8 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                     and _listening_priority(item) >= 390]
         critical.sort(key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
         needs_listening = boundaries + unaligned + critical[:8]
-        advisory = []
+        # Retain only the 3/6 explicit stress-review hints above; no other
+        # sound events appear in the father's concise correction Word.
     path.parent.mkdir(parents=True, exist_ok=True)
     label = 'Вся запись' if final else f'Часть · {fmt_time(start)}–{fmt_time(end)}'
     heading = ('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ' if scope == 'essential'

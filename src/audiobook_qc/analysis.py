@@ -11,6 +11,17 @@ import re
 
 TOKEN_RE = re.compile(r"[^\W_]+(?:\u0301[^\W_]*)*(?:[-’'][^\W_]+(?:\u0301[^\W_]*)*)*", re.UNICODE)
 IMPORTANT_SHORT = {"не", "ни", "нет", "без", "но", "или", "и", "а", "до", "после"}
+# These few ё/е pairs encode different words and pronunciations. Most ё/е
+# variants are mere spelling choices and must stay ignored by speech alignment.
+# A model spelling contrast is a listening PROMPT, never proof of bad narration.
+MEANINGFUL_YO_PAIRS = frozenset({
+    frozenset(("все", "всё")),
+    frozenset(("небо", "нёбо")),
+    frozenset(("осел", "осёл")),
+    frozenset(("мел", "мёл")),
+    frozenset(("берег", "берёг")),
+})
+
 # Deliberately small and exact, so we do not match innocent word fragments.
 OBSCENITIES = {"блядь", "блять", "нахуй", "пиздец", "ебать", "ёбать", "хуй", "сука"}
 
@@ -505,6 +516,33 @@ def compare(book_tokens: list[str], words: list[dict], cursor: int = 0,
             "book_end_token": start+i2,
             "reason":reason,
         })
+    # General speech alignment folds ё into е to suppress pronunciation and
+    # writing noise. On genuinely meaning-changing minimal pairs it may hide
+    # a real mistake, so preserve only aligned pairs as TIME-CODED, LOW-
+    # CONFIDENCE listening hints. ASR spelling cannot establish true stress.
+    for block in blocks:
+        for k in range(block.size):
+            source_idx = start + block.a + k
+            speech_idx = block.b + k
+            if source_idx >= len(book_tokens) or speech_idx >= len(words):
+                continue
+            manuscript_form = book_tokens[source_idx].casefold()
+            guessed_form = spoken[speech_idx].casefold()
+            if frozenset((manuscript_form, guessed_form)) not in MEANINGFUL_YO_PAIRS:
+                continue
+            issues.append({
+                "kind": "stress", "severity": "review", "confidence": "low",
+                "stress_signal": "meaningful_yo_contrast",
+                "start": round(float(words[speech_idx]["start"]), 2),
+                "end": round(float(words[speech_idx]["end"]), 2),
+                "spoken": spoken[speech_idx], "expected": book_tokens[source_idx],
+                "book_start_token": source_idx, "book_end_token": source_idx + 1,
+                "reason": (
+                    "Е/Ё здесь могут менять звучание и смысл слова. "
+                    "Разница в написании гипотезы ASR НЕ доказывает ошибку "
+                    "диктора: обязательно прослушайте указанное место."
+                ),
+            })
     # Detect a manuscript gap BETWEEN adjacent finished time-parts. Stage A
     # checked only the beginning and end of the whole recording, and suppressed
     # outer opcodes at every internal 20-minute boundary. A missing phrase

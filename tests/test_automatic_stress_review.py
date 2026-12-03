@@ -98,6 +98,71 @@ class StressReferenceTests(unittest.TestCase):
                 path,0,1.0,2,words,{},manuscript='Его муки',limit=10)
             self.assertEqual(items,[])
 
+    def test_meaningful_yo_e_pair_keeps_timed_review_but_not_false_proof(self):
+        from audiobook_qc.analysis import compare
+        manuscript=('Когда наступил вечер, люди увидели, как все гости '
+                    'вошли в комнату. После ужина всё оказалось готово, '
+                    'и гости отправились домой спокойно и без спешки.')
+        book=tokenize(manuscript)
+        heard=['все' if token=='всё' else token for token in book]
+        words=[{'word':word,'start':float(i)*.45,'end':float(i)*.45+.35}
+               for i,word in enumerate(heard)]
+        problems,_,_=compare(book,words,part_start=0,part_end=20,
+                             total_duration=20,is_final_part=True)
+        signals=[p for p in problems
+                 if p.get('stress_signal')=='meaningful_yo_contrast']
+        self.assertEqual(len(signals),1,problems)
+        self.assertEqual(signals[0]['expected'],'всё')
+        self.assertEqual(signals[0]['spoken'],'все')
+        self.assertEqual(signals[0]['severity'],'review')
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'essential.docx'
+            generate_report(out,{'audio_name':'voice.mp3','text_name':'text.docx',
+                                 'report_policy':'dual-gigaam'},
+                            problems,0,20,scope='essential')
+            doc=Document(out)
+            cells='\\n'.join(c.text for t in doc.tables
+                           for row in t.rows for c in row.cells)
+            paragraphs='\\n'.join(p.text for p in doc.paragraphs)
+            self.assertIn('По рукописи: всё',cells)
+            self.assertIn('Распознано: все',cells)
+            self.assertIn('Не подтверждено',cells)
+            self.assertIn('ЗВУК, УДАРЕНИЯ',paragraphs)
+
+    def test_ordinary_yo_spelling_is_not_a_stress_false_alarm(self):
+        from audiobook_qc.analysis import compare
+        book=tokenize('Тяжёлая дверь открылась, а потом двери снова закрылись. '
+                      'Так проходил ещё один обычный спокойный вечер.')
+        heard=['Тяжелая' if token=='Тяжёлая' else
+               'еще' if token=='ещё' else token for token in book]
+        words=[{'word':word,'start':float(i),'end':float(i)+.3}
+               for i,word in enumerate(heard)]
+        problems,_,_=compare(book,words,part_start=0,part_end=30,
+                             total_duration=30,is_final_part=True)
+        self.assertFalse(any(i.get('stress_signal')=='meaningful_yo_contrast'
+                             for i in problems))
+
+    def test_only_three_tentative_stress_hints_in_part_word(self):
+        issues=[{'id':f'stress-{i}', 'kind':'stress',
+                 'stress_signal':'acoustic_energy_mismatch',
+                 'start':10.0+i,'end':10.5+i,
+                 'expected':'за́мок','spoken':'замок',
+                 'severity':'review','reason':'Грубая акустическая гипотеза'}
+                for i in range(10)]
+        with tempfile.TemporaryDirectory() as td:
+            short=Path(td)/'short.docx'
+            full=Path(td)/'full.docx'
+            project={'audio_name':'a.mp3','text_name':'b.docx',
+                     'report_policy':'dual-gigaam'}
+            generate_report(short,project,issues,0,60,scope='essential')
+            generate_report(full,project,issues,0,60,scope='full')
+            d1=Document(short)
+            d2=Document(full)
+            t1=' '.join(c.text for t in d1.tables for r in t.rows for c in r.cells)
+            t2=' '.join(c.text for t in d2.tables for r in t.rows for c in r.cells)
+            self.assertEqual(t1.count('По рукописи: за́мок'),3)
+            self.assertEqual(t2.count('По рукописи: за́мок'),10)
+
     def test_stress_review_does_not_pollute_narrator_main_word(self):
         with tempfile.TemporaryDirectory() as td:
             audio=Path(td)/'audio.wav'

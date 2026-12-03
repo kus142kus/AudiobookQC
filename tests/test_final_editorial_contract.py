@@ -224,6 +224,38 @@ class FinalEditorialContract(unittest.TestCase):
         self.assertEqual(omissions[0]['expected'],' '.join(missing))
         self.assertIn('пропуск34',omissions[0]['expected'])
 
+    def test_short_lost_negation_gets_independent_verification(self):
+        # A missing "не" is consequential even though it is one word.
+        item=self.item('negation','omission','не','—',30,
+                       before_anchor='он вчера внезапно',
+                       after_anchor='вышел из дома')
+        recognized='он вчера внезапно вышел из дома'
+        self.assertTrue(omission_supported(item,recognized))
+        verified=classify_independent(item,recognized)
+        self.assertTrue(verified.get('dual_confirmed'),verified)
+        self.assertEqual('high',verified['severity'])
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'essential.docx'
+            generate_report(out,{'audio_name':'voice.mp3','text_name':'book.docx',
+                                'report_policy':'dual-gigaam'},
+                            [verified],0,90,scope='essential')
+            word=doc_text(out)
+            self.assertIn('00:00:30',word)
+            self.assertIn('не',word)
+            self.assertIn('Пропуск',word)
+
+    def test_independent_omission_rejects_nonadjacent_anchors(self):
+        item=self.item('bad','omission','важные слова автора','—',30,
+                       before_anchor='он вчера внезапно',
+                       after_anchor='вышел из дома')
+        transcript='он вчера внезапно и после этого совершенно неожиданно поехал домой вышел из дома'
+        self.assertFalse(omission_supported(item,transcript))
+        self.assertFalse(classify_independent(item,transcript).get('dual_confirmed'))
+        # Even one recognized word from the allegedly omitted phrase prevents
+        # calling the ENTIRE phrase absent in father's primary report.
+        partial='он вчера внезапно важные вышел из дома'
+        self.assertFalse(omission_supported(item,partial))
+
     def test_no_false_full_omission_when_gigaam_heard_middle(self):
         issue=self.item('miss','omission','это важная пропущенная фраза','—',30,
                         before_anchor='в одной старой комнате',
