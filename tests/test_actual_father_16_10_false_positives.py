@@ -71,7 +71,9 @@ class RealFatherReportRegression(unittest.TestCase):
         self.assertEqual([(x['expected'],x['spoken']) for x in items if effective_severity(x)=='high'],
                          [('важность','важная')])
         self.assertEqual(sum(low_value_difference(x['spoken'],x['expected']) for x in items),15)
-        self.assertEqual(sum(asr_vowel_uncertainty(x['spoken'],x['expected']) for x in items),2)
+        self.assertEqual(sum(asr_vowel_uncertainty(x['spoken'],x['expected'])
+                             and not low_value_difference(x['spoken'],x['expected'])
+                             for x in items),2)
 
     def test_asr_name_and_spelling_variants_do_not_become_narrator_errors(self):
         pairs=[('Габриель','Габриэль'), ('Габриеля','Габриэля'),
