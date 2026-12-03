@@ -1,13 +1,12 @@
 # Clean release history only after a fully verified, published SHORT-tag Beta.
-# The workflow_run events also work when publication was performed by GitHub
+# Only the PRIMARY core publisher has actually finished uploading the six\n# required Mac/Windows/model files. Optional-platform completion happens\n# independently and may precede the core publisher (the race in run\n# 47084504451). Never start a destructive release cleanup from that event.\n# The workflow_run event still works when publication was performed by GitHub
 # Actions' GITHUB_TOKEN (a normal release: published event often does not).
-name: AudiobookQC — clean release history after verified Beta 1
+name: AudiobookQC — clean verified release history
 
 on:
   workflow_run:
     workflows:
       - Publish AudiobookQC core automatic
-      - Publish AudiobookQC - Windows macOS Linux
     types: [completed]
   workflow_dispatch:
   issues:
@@ -32,7 +31,7 @@ jobs:
        github.event.workflow_run.head_sha == github.sha) ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
-       github.event.issue.title == 'AQC_CURATE_VERIFIED_BETA_1')
+       github.event.issue.title == 'AQC_CURATE_VERIFIED_BETA_2')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
