@@ -24,7 +24,7 @@ contract = load('verify_release_contract')
 
 class ReleaseIntegrityTests(unittest.TestCase):
     def test_tag_matches_real_release_workflow(self):
-        self.assertEqual(contract.check(), 'v2.0.0-beta.2')
+        self.assertEqual(contract.check(), 'v2.0.0-beta.3')
 
     def test_tamper_detected_without_overwriting_sidecar(self):
         with tempfile.TemporaryDirectory() as d:
