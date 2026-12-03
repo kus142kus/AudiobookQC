@@ -414,13 +414,13 @@ def model_worker(pid: str):
                                                                        words, glossary, manuscript=raw_manuscript))
                             acoustic.extend(intonation_candidates(temp_file, decode_start, pos, finish, words, raw_manuscript))
                     chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic,
-                                  "click_detector_version":2 if quality_on else 1}
+                                  "click_detector_version":3 if quality_on else 1}
                     write_json(chunk_path, chunk_data)
                 # A partially completed project may have cached the OLD
                 # threshold-only click results. Refresh ONLY clicks from
                 # original audio without re-running Whisper/GigaAM.
                 if (quality_on and audio.is_file()
-                        and chunk_data.get("click_detector_version") != 2):
+                        and chunk_data.get("click_detector_version") != 3):
                     with tempfile.TemporaryDirectory(prefix="aqc-click-") as temp:
                         quality_file = Path(temp) / "acoustic-48k.wav"
                         decode_start = max(0, pos - OVERLAP_SECONDS)
@@ -432,7 +432,7 @@ def model_worker(pid: str):
                     chunk_data["acoustic"] = [
                         x for x in chunk_data.get("acoustic", [])
                         if x.get("kind") != "click"] + new_clicks
-                    chunk_data["click_detector_version"] = 2
+                    chunk_data["click_detector_version"] = 3
                     write_json(chunk_path, chunk_data)
                 part_words.extend(chunk_data["words"])
                 part_acoustic.extend(chunk_data.get("acoustic", []))
@@ -715,7 +715,7 @@ def rescan_clicks(pid: str) -> dict:
                     cached['acoustic'] = [
                         x for x in cached['acoustic'] if x.get('kind') != 'click'
                     ] + chunk_clicks
-                    cached['click_detector_version'] = 2
+                    cached['click_detector_version'] = 3
                     write_json(chunk_file, cached)
                 cursor = finish
                 idx += 1
@@ -744,7 +744,7 @@ def rescan_clicks(pid: str) -> dict:
             write_json(part_file, data)
             part['issue_count'] = len(issues)
             discovered += len(new_clicks)
-        job['click_detector_version'] = 2
+        job['click_detector_version'] = 3
         job['click_rescan_status'] = 'done'
         job['click_candidate_count'] = discovered
         job['message'] = f'Повторный поиск щелчков завершён: {discovered} кандидатов. Открой Word и прослушай.'
