@@ -1,0 +1,267 @@
+"""Attach verified optional-platform packages to EXISTING public Beta 2.
+
+This never creates/releases/deletes a release or changes tested core binaries.
+Linux application tarballs are reproduced byte-for-byte from a successful
+native CI run, split for GitHub's 2GiB limit and SHA-pinned. Optional .deb
+launchers are small bootstrap packages; they download and verify those exact
+chunks at first launch. Mac Intel is included ONLY after its full native test.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO = "kus142kus/AudiobookQC"
+TAG = "v2.0.0-beta.2"
+PREVIEW_RUN = 47080594078
+RELEASE_SHA = "27d52afe9c25bec57c22c991765017aed48a8237"
+REQUIRED_CORE = (
+    "AQC-Setup.exe","AQC-Setup.exe.sha256",
+    "AQC-Model.zip","AQC-Model.zip.sha256",
+    "AudiobookQC-Mac.dmg","AudiobookQC-Mac.dmg.sha256",
+)
+PLATFORMS = {
+    "linux-x64": ("Preview Linux-x64","AQC-Linux-x64-PREVIEW",
+                  "AudiobookQC-Linux-x64-PREVIEW.tar.gz","amd64"),
+    "linux-arm64": ("Preview Linux-ARM64","AQC-Linux-ARM64-PREVIEW",
+                    "AudiobookQC-Linux-ARM64-PREVIEW.tar.gz","arm64"),
+    "mac-intel": ("Experimental macOS Intel (safetensors, NOT stable)",
+                  "AQC-Mac-Intel-PREVIEW","AudiobookQC-Mac-Intel-PREVIEW.dmg",""),
+}
+
+
+def sh(*args, capture=True, timeout=3600):
+    p=subprocess.run([str(x) for x in args],check=False,
+                     stdout=subprocess.PIPE if capture else None,
+                     stderr=subprocess.PIPE if capture else None,
+                     text=True, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError(f"Command failed {args[:4]!r}: {(p.stderr or '')[-1500:]}")
+    return p.stdout if capture else ""
+
+
+def api(endpoint):
+    return json.loads(sh("gh","api",f"repos/{REPO}/{endpoint}",timeout=90))
+
+
+def hash_of(path: Path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+
+def verified_release():
+    release=api("releases/tags/"+TAG)
+    if (release.get("tag_name")!=TAG or release.get("draft") is not False
+            or release.get("prerelease") is not True
+            or release.get("target_commitish")!=RELEASE_SHA):
+        raise RuntimeError("Not the exact verified original public Beta 2")
+    names={a["name"]:a for a in release.get("assets",[])}
+    if len(names)!=len(release.get("assets",[])):
+        raise RuntimeError("Duplicate release asset names")
+    for n in REQUIRED_CORE:
+        a=names.get(n)
+        if (not a or a.get("state")!="uploaded" or not 0<a.get("size",0)<2*1024**3
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}",a.get("digest") or "")):
+            raise RuntimeError("Missing or corrupt core asset: "+n)
+    return release
+
+
+def verify_preview(platform: str) -> bool:
+    job_name=PLATFORMS[platform][0]
+    run=api(f"actions/runs/{PREVIEW_RUN}")
+    if run.get("head_sha")!=RELEASE_SHA:
+        raise RuntimeError("Preview does not match public release binary source")
+    jobs=api(f"actions/runs/{PREVIEW_RUN}/jobs?per_page=100").get("jobs",[])
+    chosen=[job for job in jobs if job.get("name")==job_name]
+    if len(chosen)!=1:
+        raise RuntimeError("Preview job was not uniquely identified: "+job_name)
+    j=chosen[0]
+    if j.get("conclusion")!="success":
+        print("PLATFORM_NOT_VERIFIED_SKIP",platform,j.get("status"),j.get("conclusion"),flush=True)
+        return False
+    artifacts=api(f"actions/runs/{PREVIEW_RUN}/artifacts?per_page=100").get("artifacts",[])
+    name=PLATFORMS[platform][1]
+    matches=[a for a in artifacts if a.get("name")==name and not a.get("expired")]
+    if len(matches)!=1:
+        raise RuntimeError("Passed preview has no unique downloadable artifact: "+name)
+    return True
+
+
+def verify_asset(path: Path):
+    path=Path(path)
+    side=path.with_name(path.name+".sha256")
+    if not path.is_file() or not side.is_file():
+        raise FileNotFoundError("Tested build asset or checksum missing: "+str(path))
+    expected=hash_of(path)+"  "+path.name+"\n"
+    if side.read_text(encoding="ascii")!=expected:
+        raise RuntimeError("Original native CI SHA256 does not match: "+path.name)
+    if not 0<path.stat().st_size<2**31 and not path.name.endswith(".tar.gz"):
+        raise RuntimeError("Invalid asset size")
+    return side
+
+
+def create_linux_launcher(installer: Path, binary_tar: Path, tag: str):
+    """Add a menu entry while keeping the underlying tested program unchanged."""
+    from scripts.release_chunks import sidecar
+    old=installer.read_text(encoding="utf-8")
+    marker='echo "AudiobookQC installed in ~/.local/opt/AudiobookQC"'
+    if old.count(marker)!=1:
+        raise RuntimeError("Unexpected Linux installer format")
+    # Release-specific marker makes .deb upgrades re-download instead of
+    # silently running a previous version from an old local app folder.
+    signature=tag+":"+hash_of(binary_tar)
+    lines=[
+        'printf "%s\\n" "'+signature+'" > "$HOME/.local/opt/AudiobookQC/.aqc-release-id"',
+        'mkdir -p "$HOME/.local/share/applications"',
+        'cat > "$HOME/.local/share/applications/audiobookqc-preview.desktop" <<DESKTOP',
+        '[Desktop Entry]',
+        'Type=Application',
+        'Name=AudiobookQC',
+        'Comment=Локальная проверка озвучки аудиокниг',
+        'Exec="$HOME/.local/opt/AudiobookQC/AudiobookQC"',
+        'Terminal=false',
+        'Categories=AudioVideo;Audio;',
+        'DESKTOP',
+        'chmod 644 "$HOME/.local/share/applications/audiobookqc-preview.desktop"',
+        'command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" || true',
+        'echo "AudiobookQC: теперь запускайте приложение из меню программ."',
+    ]
+    installer.write_text(old.replace(marker,marker+"\n"+"\n".join(lines)),
+                         encoding="utf-8")
+    sh("bash","-n",installer)
+    sidecar(installer)
+    return signature
+
+
+def create_deb(installer: Path, platform: str, signature: str) -> tuple[Path,Path]:
+    """Tiny Debian/Ubuntu GUI-installable bootstrap package (models not bundled).
+
+    Install once from the Software Center. At first launch the same checksummed
+    GitHub Linux installer downloads the verified multi-part offline app
+    without root privileges, then launches AudiobookQC.
+    """
+    from scripts.release_chunks import sidecar
+    arch=PLATFORMS[platform][3]
+    assert arch in ("amd64","arm64")
+    root=installer.parent/("deb-"+arch)
+    control=root/"DEBIAN/control"
+    control.parent.mkdir(parents=True,exist_ok=True)
+    control.write_text(
+        "Package: audiobookqc-preview\n"
+        "Version: 2.0.0~beta2\n"
+        "Section: sound\n"
+        "Priority: optional\n"
+        f"Architecture: {arch}\n"
+        "Maintainer: AudiobookQC <noreply@github.com>\n"
+        "Depends: bash, curl, coreutils, tar, ca-certificates\n"
+        "Description: AudiobookQC offline audiobook narration verification\n"
+        " First-run downloader verifies the official release SHA256.\n",
+        encoding="utf-8")
+    exe=root/"usr/bin/audiobookqc-preview"
+    exe.parent.mkdir(parents=True,exist_ok=True)
+    installer_digest=hash_of(installer)
+    script=f"""#!/usr/bin/env bash
+set -euo pipefail
+folder="$HOME/.local/opt/AudiobookQC"
+marker="$folder/.aqc-release-id"
+expected="{signature}"
+if [[ ! -x "$folder/AudiobookQC" ]] || [[ ! -f "$marker" ]] || [[ "$(cat "$marker")" != "$expected" ]]; then
+  echo "AudiobookQC: проверенная загрузка приложения при первом запуске (~3 ГБ)."
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  url="https://github.com/{REPO}/releases/download/{TAG}/{installer.name}"
+  curl --fail --location --retry 3 --connect-timeout 30 -o "$tmp/install.sh" "$url"
+  printf '%s  %s\\n' "{installer_digest}" "$tmp/install.sh" | sha256sum -c --status || {{
+    echo "Проверка безопасности загрузки не пройдена" >&2
+    read -r -p "Нажмите Enter, чтобы закрыть..." || true
+    exit 1
+  }}
+  bash "$tmp/install.sh" || {{
+    echo "Не удалось установить приложение" >&2
+    read -r -p "Нажмите Enter, чтобы закрыть..." || true
+    exit 1
+  }}
+fi
+exec "$folder/AudiobookQC" "$@"
+"""
+    exe.write_text(script,encoding="utf-8")
+    exe.chmod(0o755)
+    sh("bash","-n",exe)
+    desktop=root/"usr/share/applications/audiobookqc-preview.desktop"
+    desktop.parent.mkdir(parents=True,exist_ok=True)
+    desktop.write_text(
+        "[Desktop Entry]\nType=Application\nName=AudiobookQC (Beta 2)\n"
+        "Comment=Проверка озвучки аудиокниг; первая загрузка занимает несколько минут\n"
+        "Exec=/usr/bin/audiobookqc-preview\nIcon=multimedia-player\n"
+        "Terminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=true\n",
+        encoding="utf-8")
+    deb=installer.parent/f"AudiobookQC-Linux-{PLATFORMS[platform][2].split('-')[2]}-PREVIEW-Setup.deb"
+    sh("dpkg-deb","--build","--root-owner-group",root,deb,timeout=300)
+    sh("dpkg-deb","--info",deb)
+    assert 0<deb.stat().st_size<2**31
+    return deb,sidecar(deb)
+
+
+def upload(repo_release: dict, files: list[Path]):
+    if not files:
+        return
+    from scripts.release_draft_api import upload_file,cli_api,validate_release
+    current=repo_release
+    for p in files:
+        upload_file(REPO,current,p)
+        current=cli_api(f"repos/{REPO}/releases/{current['id']}")
+        validate_release(current,TAG,RELEASE_SHA)
+        if current.get("draft"):
+            raise RuntimeError("Unexpected release draft state after publishing preview")
+
+
+def publish(platform: str):
+    if platform not in PLATFORMS:
+        raise ValueError("Invalid preview platform")
+    verified=verified_release()
+    if not verify_preview(platform):
+        return "not-ready"
+    artifact=PLATFORMS[platform][1]
+    name=PLATFORMS[platform][2]
+    with tempfile.TemporaryDirectory(prefix="aqc-tested-preview-") as directory:
+        folder=Path(directory)
+        space=sh("df","-Pk",folder)
+        print("PREVIEW_FREE_SPACE",space[-250:],flush=True)
+        sh("gh","run","download",str(PREVIEW_RUN),"-R",REPO,
+           "-n",artifact,"-D",folder,timeout=2400)
+        orig=folder/name
+        side=verify_asset(orig)
+        files=[]
+        if platform.startswith("linux-"):
+            from scripts.release_chunks import prepare
+            generated=prepare(orig,TAG,REPO)
+            installer=next(p for p in generated if p.name.endswith("-INSTALL.sh"))
+            signature=create_linux_launcher(installer,orig,TAG)
+            deb,debside=create_deb(installer,platform,signature)
+            files=list(generated)+[deb,debside]
+        else:
+            files=[orig,side]
+        # Check public core still intact before any upload, not just at start.
+        verified=verified_release()
+        upload(verified,files)
+        latest=verified_release()
+        names={a["name"] for a in latest.get("assets",[])}
+        if not {p.name for p in files}.issubset(names):
+            raise RuntimeError("GitHub release is missing uploaded preview files")
+    print("AQC_OPTIONAL_PLATFORM_PUBLISHED_AND_HASHED",platform,len(files),flush=True)
+    return "published"
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--platform",required=True,choices=sorted(PLATFORMS))
+    args=parser.parse_args()
+    publish(args.platform)
