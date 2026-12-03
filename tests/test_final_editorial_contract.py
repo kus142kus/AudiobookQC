@@ -68,7 +68,7 @@ class FinalEditorialContract(unittest.TestCase):
                            '00:20:00','Он не вернулся',
                            'возможно пропущенное предложение'):
                 self.assertIn(needed,one)
-            self.assertIn('ВАЖНЫЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ',one)
+            self.assertIn('ВАЖНЫЕ МЕСТА ДЛЯ ПРОСЛУШИВАНИЯ',one)
             for unneeded in ('несчастий','несчастья','Спекулятивный щелчок',
                              'Грубая оценка ударения'):
                 self.assertNotIn(unneeded,one)
