@@ -35,7 +35,7 @@ class WebsiteDownloadTests(unittest.TestCase):
                          'v2.0.0-beta.1b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
             self.assertNotIn(obsolete,html)
         for platform in ('mac','windows','intel','linux-x64','linux-arm64'):
-            self.assertIn('id="'+platform+'" aria-disabled="true"',html)
+            self.assertRegex(html, r'<a[^>]*id="'+re.escape(platform)+r'"[^>]*aria-disabled="true"')
         self.assertIn("setLink(id,null,true)",self.script())
 
     @unittest.skipUnless(shutil.which('node'),'JavaScript runtime not installed')
