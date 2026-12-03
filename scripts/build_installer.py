@@ -29,7 +29,7 @@ MODEL_ZIP = DIST / 'AQC-Model.zip'
 INSTALLER = ROOT / 'installer' / 'AudiobookQC.iss.in'
 GENERATED = DIST / 'AudiobookQC.generated.iss'
 MAX_ASSET = 2 * 1024**3
-RELEASE_TAG = 'v2.0.0-beta.2'
+RELEASE_TAG = 'v2.0.0-beta.3'
 REPO = 'kus142kus/AudiobookQC'
 
 

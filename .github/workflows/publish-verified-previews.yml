@@ -1,11 +1,11 @@
-# Publish existing tested Intel and Linux CI packages into the SAME Beta 2.
+# Publish tested Intel and Linux CI packages from the SAME source as Beta 3.
 # Works after documentation-only maintenance changed main SHA, because it pins
-# the exact source SHA of BOTH preview binaries and verified public Beta 2.
+# matching native preview source SHA and PUBLIC verified Beta 3.
 name: AudiobookQC — publish verified extra OS packages
 
 on:
   workflow_run:
-    workflows: ['Audiobook QC - additional platforms PREVIEW']
+    workflows: ['Audiobook QC - additional platforms PREVIEW', 'Publish AudiobookQC core automatic']
     types: [completed]
   workflow_dispatch:
   issues:
@@ -17,14 +17,16 @@ permissions:
   issues: read
 
 concurrency:
-  group: aqc-beta2-optional-platform-assets
+  group: audiobookqc-release-publish
   cancel-in-progress: false
 
 jobs:
   optional:
     if: >-
       (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.head_sha == '27d52afe9c25bec57c22c991765017aed48a8237') ||
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_sha == github.sha) ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
        github.event.issue.title == 'AQC_PUBLISH_TESTED_PREVIEWS' &&
@@ -39,6 +41,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONPATH: .
+      AQC_EXPECTED_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      AQC_PREVIEW_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Audiobook QC - additional platforms PREVIEW' && github.event.workflow_run.id || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,4 +1,4 @@
-"""The public download page may link only to verified short-tag Beta assets."""
+"""Download links must never be broken or point to obsolete hashed releases."""
 from pathlib import Path
 import re
 import shutil
@@ -8,7 +8,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/'docs/index.html'
-TAG='v2.0.0-beta.2'
+TAG='v2.0.0-beta.3'
 
 
 class WebsiteDownloadTests(unittest.TestCase):
@@ -18,15 +18,16 @@ class WebsiteDownloadTests(unittest.TestCase):
         self.assertEqual(len(matches),1)
         return matches[0]
 
-    def test_release_selection_checks_all_matching_assets(self):
+    def test_release_selection_requires_full_same_tag_and_sha_sidecars(self):
         js=self.script()
-        self.assertIn("releases?per_page=30",js)
-        self.assertIn("AQC-Model.zip",js)
-        self.assertIn("validAsset(",js)
-        self.assertIn("release.draft",js)
-        self.assertIn("model.name+'.sha256'",js)
-        self.assertIn("const expectedTag='"+TAG+"'",js)
-        self.assertIn("r.tag_name===expectedTag&&compatible(r,id)",js)
+        for required in ("releases?per_page=30","AQC-Model.zip",
+                         "validAsset(","release.draft","model.name+'.sha256'",
+                         "const expectedTag='"+TAG+"'",
+                         "const previousTag='v2.0.0-beta.2'",
+                         "Object.keys(models).every(platform=>compatible(r,platform))",
+                         "complete(expectedTag)||complete(previousTag)",
+                         "archive+String(i+1).padStart(2,'0')"):
+            self.assertIn(required,js)
         self.assertNotIn("fallback={",js)
 
     def test_old_hash_tag_and_deletable_release_urls_not_embedded(self):
@@ -34,65 +35,69 @@ class WebsiteDownloadTests(unittest.TestCase):
         for obsolete in ('v1.0.0-rc.2-m4.1',
                          'v2.0.0-beta.2b5ec9ef1c6c84f59a18582234cd5e578f59544b'):
             self.assertNotIn(obsolete,html)
-        for platform in ('mac','windows','intel','linux-x64','linux-arm64'):
+        for platform in ('mac','windows','intel','linux-x64','linux-arm64',
+                         'linux-x64-deb','linux-arm64-deb'):
             self.assertRegex(html, r'<a[^>]*id="'+re.escape(platform)+r'"[^>]*aria-disabled="true"')
         self.assertIn("setLink(id,null,true)",self.script())
 
     @unittest.skipUnless(shutil.which('node'),'JavaScript runtime not installed')
-    def test_javascript_syntax_and_only_new_verified_release_selection(self):
+    def test_js_links_switch_together_only_after_24_verified_files(self):
         js=self.script()
         with tempfile.TemporaryDirectory() as td:
-            p=Path(td)/'downloads.js'
-            p.write_text(js,encoding='utf-8')
-            parsed=subprocess.run(['node','--check',str(p)],capture_output=True,text=True)
+            script=Path(td)/'downloads.js'
+            script.write_text(js,encoding='utf-8')
+            parsed=subprocess.run(['node','--check',str(script)],
+                                  capture_output=True,text=True)
             self.assertEqual(parsed.returncode,0,parsed.stderr)
-            # Even if an obsolete RC includes every file, it cannot become
-            # the download source when the new Beta lacks a platform asset.
-            test=r"""
+            # All three cases use the REAL production JS selection algorithm.
+            harness=r"""
               const fs=require('fs');const assert=require('assert');
               const repo='kus142kus/AudiobookQC';
+              const current='v2.0.0-beta.3',old='v2.0.0-beta.2';
+              const hashed='v2.0.0-beta.'+'a'.repeat(40);
+              const mode=process.argv[3];
               const mk=(tag,name)=>({name,size:100,browser_download_url:
-                'https://github.com/'+repo+'/releases/download/'+tag+'/'+name});
-              const current='v2.0.0-beta.2', obsolete='v1.0.0-rc.2-m4.1';
-              const releases=[
-                {tag_name:current,created_at:'2026-12-03T19:00:00Z',prerelease:true,draft:false,
-                 assets:['AQC-Setup.exe','AQC-Setup.exe.sha256',
-                   'AQC-Model.zip','AQC-Model.zip.sha256',
-                   'AudiobookQC-Mac.dmg','AudiobookQC-Mac.dmg.sha256'].map(n=>mk(current,n))},
-                {tag_name:obsolete,created_at:'2026-11-25T19:00:00Z',prerelease:true,draft:false,
-                 assets:['AQC-Setup.exe','AQC-Setup.exe.sha256','AQC-Model.zip','AQC-Model.zip.sha256',
-                  'AudiobookQC-Mac.dmg','AudiobookQC-Mac.dmg.sha256',
-                  'AudiobookQC-Mac-Intel-PREVIEW.dmg','AudiobookQC-Mac-Intel-PREVIEW.dmg.sha256',
-                  'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',
-                  'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh.sha256',
-                  'AudiobookQC-Linux-x64-PREVIEW.tar.gz.part01',
-                  'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',
-                  'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh.sha256',
-                  'AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01'].map(n=>mk(obsolete,n))}
-              ];
+                 'https://github.com/'+repo+'/releases/download/'+tag+'/'+name});
+              const core=['AQC-Setup.exe','AQC-Model.zip','AudiobookQC-Mac.dmg'];
+              const extra=['AudiobookQC-Mac-Intel-PREVIEW.dmg'];
+              for(const arch of ['x64','ARM64']){
+                const prefix='AudiobookQC-Linux-'+arch+'-PREVIEW';
+                extra.push(prefix+'-INSTALL.sh',prefix+'-Setup.deb',
+                           prefix+'.tar.gz.part01',prefix+'.tar.gz.part02');
+              }
+              const complete=core.concat(extra).flatMap(name=>[name,name+'.sha256']);
+              const coreOnly=core.flatMap(name=>[name,name+'.sha256']);
+              const release=(tag,full)=>({tag_name:tag,prerelease:true,draft:false,
+                published_at:'2026-12-03T11:00:00Z',
+                assets:(full?complete:coreOnly).map(n=>mk(tag,n))});
+              const releases=[release(current,mode==='new'),release(hashed,true)];
+              if(mode!=='none')releases.push(release(old,true));
               const elements={};const klass=()=>({add(){},remove(){},toggle(){}});
               global.document={getElementById(id){return elements[id]||(
                 elements[id]={classList:klass(),setAttribute(){},
-                              removeAttribute(key){delete this[key];}});}};
+                             removeAttribute(key){delete this[key];}});}};
               global.fetch=async()=>({ok:true,json:async()=>releases});
               eval(fs.readFileSync(process.argv[2],'utf8'));
               setTimeout(()=>{
                 try{
-                  assert(elements.mac.href.includes('/'+current+'/'));
-                  assert(elements.windows.href.includes('/'+current+'/'));
-                  assert(!elements.intel.href);
-                  assert(!elements['linux-x64'].href);
-                  assert(!elements['linux-arm64'].href);
-                  console.log('ONLY_VERIFIED_SHORT_TAG_DOWNLOADS_OK');
+                  const target=mode==='new'?current:mode==='previous'?old:null;
+                  for(const id of ['mac','windows','intel','linux-x64',
+                                   'linux-arm64','linux-x64-deb','linux-arm64-deb']){
+                    if(!target)assert(!elements[id].href,id);
+                    else assert(elements[id].href.includes('/'+target+'/'),id);
+                  }
+                  console.log('FULL_OS_SHORT_TAG_ATOMIC_DOWNLOADS_OK',mode);
                 }catch(e){console.error(e);process.exitCode=1;}
               },150);
             """
             fixture=Path(td)/'test.js'
-            fixture.write_text(test,encoding='utf-8')
-            result=subprocess.run(['node',str(fixture),str(p)],
-                                  capture_output=True,text=True,timeout=8)
-            self.assertEqual(result.returncode,0,result.stderr)
-            self.assertIn('ONLY_VERIFIED_SHORT_TAG_DOWNLOADS_OK',result.stdout)
+            fixture.write_text(harness,encoding='utf-8')
+            for mode in ('new','previous','none'):
+                with self.subTest(mode=mode):
+                    result=subprocess.run(['node',str(fixture),str(script),mode],
+                                          capture_output=True,text=True,timeout=8)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertIn('FULL_OS_SHORT_TAG_ATOMIC_DOWNLOADS_OK',result.stdout)
 
 
 if __name__=='__main__': unittest.main()

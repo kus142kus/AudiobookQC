@@ -98,19 +98,21 @@ class OptionalPlatformTests(unittest.TestCase):
                     self.assertEqual(mod.publish("linux-arm64"),"already-published")
 
     def test_refuses_unverified_preview_or_modified_source(self):
-        expected=mod.RELEASE_SHA
-        with patch.object(mod,"api") as api:
-            api.return_value={"head_sha":"0"*40}
-            with self.assertRaisesRegex(RuntimeError,"does not match"):
-                mod.verify_preview("mac-intel")
-        self.assertRegex(expected,r"^[0-9a-f]{40}$")
+        with patch.object(mod,"RELEASE_SHA","a"*40):
+            with patch.object(mod,"PREVIEW_RUN",470000):
+                with patch.object(mod,"api") as api:
+                    api.return_value={"head_sha":"0"*40}
+                    with self.assertRaisesRegex(RuntimeError,"does not match"):
+                        mod.verify_preview("mac-intel")
+        self.assertRegex(mod.TAG,r"^v2[.]0[.]0-beta[.]3$")
 
     def test_release_without_six_core_assets_is_blocked(self):
-        with patch.object(mod,"api",return_value={
-             "tag_name":mod.TAG,"target_commitish":mod.RELEASE_SHA,
-             "draft":False,"prerelease":True,"assets":[]}):
-            with self.assertRaisesRegex(RuntimeError,"Missing or corrupt core"):
-                mod.verified_release()
+        with patch.object(mod,"RELEASE_SHA",""):
+            with patch.object(mod,"api",return_value={
+                 "tag_name":mod.TAG,"target_commitish":"a"*40,
+                 "draft":False,"prerelease":True,"assets":[]}):
+                with self.assertRaisesRegex(RuntimeError,"Missing or corrupt core"):
+                    mod.verified_release()
 
 
 if __name__=="__main__":

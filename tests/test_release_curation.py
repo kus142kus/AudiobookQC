@@ -32,6 +32,7 @@ class DummyAPI:
             sample_release(9, "v2.0.0-beta." + "b" * 40),
             sample_release(8, "v1.0.0-rc.2"),
             sample_release(10, "v2.0.0-beta.1"),
+            sample_release(11, "v2.0.0-beta.2"),
             sample_release(7, "v1.1.0-rc.2", draft=True),
             sample_release(6, "v2.0.0", prerelease=False),
             sample_release(5, "v9.1.1-unknown"),
@@ -67,7 +68,7 @@ class ReleaseCurationTests(unittest.TestCase):
         api = DummyAPI()
         with patch.object(curate, "gh_api", side_effect=api):
             plan = curate.curate("kus142kus/AudiobookQC", SHA)
-        self.assertEqual(len(plan), 3)
+        self.assertEqual(len(plan), 4)
         self.assertFalse(any(m != "GET" for m, path in api.calls))
 
     def test_refuses_missing_mac_checksum_before_any_mutation(self):
@@ -89,14 +90,14 @@ class ReleaseCurationTests(unittest.TestCase):
         with patch.object(curate, "gh_api", side_effect=api):
             deleted = curate.curate("kus142kus/AudiobookQC", SHA, apply=True)
         self.assertEqual(set(deleted), {
-            "v2.0.0-beta." + "b" * 40, "v1.0.0-rc.2", "v2.0.0-beta.1"})
+            "v2.0.0-beta." + "b" * 40, "v1.0.0-rc.2", "v2.0.0-beta.1", "v2.0.0-beta.2"})
         self.assertEqual(api.protected["name"], curate.TITLE)
         self.assertTrue(any(x["tag_name"] == "v2.0.0" for x in api.old))
         self.assertTrue(any(x["draft"] for x in api.old))
         self.assertTrue(any(x["tag_name"] == "v9.1.1-unknown" for x in api.old))
         self.assertFalse(any(x["tag_name"] in deleted for x in api.old))
         self.assertEqual(len([x for x in api.calls if x[0] == "DELETE"
-                              and x[1].startswith("releases/")]), 3)
+                              and x[1].startswith("releases/")]), 4)
 
     def test_source_pins_short_version_consistently(self):
         root = Path(__file__).resolve().parents[1]
@@ -104,10 +105,10 @@ class ReleaseCurationTests(unittest.TestCase):
         build = (root / ".github/workflows/build.yml").read_text("utf-8")
         core = (root / ".github/workflows/publish-core.yml").read_text("utf-8")
         whole = (root / ".github/workflows/publish-all-platforms.yml").read_text("utf-8")
-        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.2'", installer)
-        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.2"), 2)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.2", core)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.2", whole)
+        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.3'", installer)
+        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.3"), 2)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.3", core)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.3", whole)
         self.assertNotIn("AQC_RELEASE_TAG: v2.0.0-beta.${{", build)
 
 

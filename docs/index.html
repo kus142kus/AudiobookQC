@@ -81,7 +81,7 @@
   </div></div>
   <main class="wrap">
     <section class="sheet" id="downloads" aria-labelledby="downloads-title">
-      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 2 · проверка доступности</span></div>
+      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta 3 · проверка доступности</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
@@ -137,8 +137,11 @@
       'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh']}
     };
     // Never direct users to deleted hash-tag releases or unverified links.
-    // The page enables downloads only from the verified short-tag release.
-    const expectedTag='v2.0.0-beta.2';
+    // Switch ALL OS together. Keep the fully verified Beta 2 available
+    // until the new short-tagged Beta 3 has every OS installer and checksum.
+    // Never use arbitrary RC or hashed pre-release fallback links.
+    const expectedTag='v2.0.0-beta.3';
+    const previousTag='v2.0.0-beta.2';
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать DMG', 'linux-x64':'Другой Linux · .sh','linux-arm64':'Другой Linux · .sh',
       'linux-x64-deb':'Установить .deb','linux-arm64-deb':'Установить .deb'};
@@ -161,6 +164,20 @@
       if(!release||release.draft||!validTag(release.tag_name)||!release.prerelease)return false;
       const model=models[id];
       if(!has(release,model.name)||!has(release,model.name+'.sha256'))return false;
+      if(id.startsWith('linux-')){
+        // A tiny Debian launcher is useless unless its full multi-GB archive
+        // is present. Never enable a Linux link with only part01 uploaded.
+        const arch=id.startsWith('linux-x64')?'x64':'ARM64';
+        const prefix='AudiobookQC-Linux-'+arch+'-PREVIEW';
+        const installer=prefix+'-INSTALL.sh';
+        if(!has(release,installer)||!has(release,installer+'.sha256'))return false;
+        const archive=prefix+'.tar.gz.part';
+        const files=(release.assets||[]).map(x=>x.name).filter(n=>
+          n.startsWith(archive) && /^\d{2}$/.test(n.slice(archive.length)));
+        if(files.length===0||files.length>40)return false;
+        return Array.from({length:files.length},(_,i)=>archive+String(i+1).padStart(2,'0'))
+          .every(n=>has(release,n)&&has(release,n+'.sha256'));
+      }
       return (model.requires||[]).every(n=>has(release,n)&&
         (n.endsWith('.zip')?has(release,n+'.sha256'):true));
     }
@@ -185,7 +202,10 @@
       }
     }
     function pick(releases,id){
-      return releases.find(r=>r.tag_name===expectedTag&&compatible(r,id));
+      const complete=tag=>releases.find(r=>r.tag_name===tag &&
+        Object.keys(models).every(platform=>compatible(r,platform)));
+      const release=complete(expectedTag)||complete(previousTag);
+      return release&&compatible(release,id)?release:null;
     }
     async function check(){
       const controller=new AbortController();
@@ -205,13 +225,14 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta 2 · предварительная версия':'Проверенная Beta 2 пока не опубликована';
-        $('footer-version').textContent=mac?'версия 2.0 Beta 2':'предварительная версия';
+        const version=mac&&mac.tag_name===expectedTag?'3':'2';
+        $('release-status').textContent=mac?'AudiobookQC 2.0 Beta '+version+' · предварительная версия':'Проверенный комплект пока недоступен';
+        $('footer-version').textContent=mac?'версия 2.0 Beta '+version:'предварительная версия';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
         $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
-        $('footer-version').textContent='версия 2.0 Beta 2';
+        $('footer-version').textContent='версия 2.0 Beta 3';
       }finally{clearTimeout(timeout);}
     }
     check();
