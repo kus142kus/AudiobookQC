@@ -189,16 +189,22 @@ class ClipPlayer:
             self.play()
 
     def stop(self):
+        # The GUI calls stop() when closing even if the narrator never played
+        # any audio. Importing sounddevice and initializing PortAudio in that
+        # idle shutdown path can leave native threads running on Windows/Qt.
+        # Touch the audio backend only after an actual playback was started.
+        had_playback = self.started_at is not None
         self.position = self.current()
         self.is_playing = False
         self.started_at = None
+        if not had_playback:
+            return
         try:
             import sounddevice as sd
             sd.stop()
         except (ImportError, OSError):
-            # Headless Linux CI, or systems without PortAudio, must still be
-            # able to load/seek clips and clean up an idle player.  Actual
-            # playback will still report a missing audio backend.
+            # Headless CI can still clean up idle/non-audio desktop state;
+            # actual audio playback reports unavailable PortAudio separately.
             pass
 
 
