@@ -111,11 +111,12 @@ class AutomaticReleaseRaceTests(unittest.TestCase):
         self.assertIn('core_run_id=41',output)
         self.assertIn('preview_run_id=42',output)
 
-    def test_full_workflow_has_both_triggers_and_downstream_gates(self):
+    def test_recovery_workflow_is_manual_only_to_prevent_publisher_races(self):
         doc=yaml.load(WORKFLOW.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
-        triggers=doc['on']['workflow_run']['workflows']
-        self.assertIn('Audiobook QC - additional platforms PREVIEW',triggers)
-        self.assertIn('Audiobook QC 1.0 RC - offline release assets',triggers)
+        self.assertIn('workflow_dispatch',doc['on'])
+        self.assertNotIn('workflow_run',doc['on'])
+        # The release is published automatically by the core + optional
+        # publishers; recovery remains opt-in and never races them.
         for job in ('draft','upload','publish'):
             self.assertEqual(doc['jobs'][job]['if'],
                              "needs.resolve.outputs.source_sha != ''")
