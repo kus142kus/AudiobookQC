@@ -39,6 +39,50 @@ class IntermediateJointTests(unittest.TestCase):
                 self.assertEqual(joint[0]["missing_word_count"], count)
 
 
+    def test_one_missing_negation_at_part_joint_is_never_silent(self):
+        # The 1-2 word rounding heuristic must not swallow a single 'не'.
+        book = self.book[:170] + ['не'] + self.book[170:]
+        issues, _, _ = compare(
+            book, spoken(self.book[170:290], 1200),
+            cursor=self.cursor, prev_tail_words=self.first[-50:],
+            part_start=1200, part_end=2400, is_final_part=False)
+        joint = [x for x in issues if x.get('boundary_edge') == 'part_joint']
+        self.assertEqual(len(joint), 1, issues)
+        self.assertEqual(joint[0]['expected'], 'не')
+        self.assertEqual(joint[0]['start'], 1200)
+        self.assertEqual(joint[0]['severity'], 'review')
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'negation.docx'
+            generate_report(out, {
+                'audio_name':'voice.mp3', 'text_name':'text.docx',
+                'report_policy':'dual-gigaam'
+            }, issues,1200,2400,scope='essential')
+            body=' '.join(c.text for t in Document(out).tables
+                          for r in t.rows for c in r.cells)
+            self.assertIn('не',body)
+            self.assertIn('00:20:00',body)
+
+    def test_single_negation_at_whole_recording_start_and_end(self):
+        # Noisy 1-2-word ordinary edges stay suppressed, yet an omitted
+        # monosyllabic negation reverses meaning and requires listening.
+        start_book=['не'] + self.book[:260]
+        leading,_,_=compare(
+            start_book,spoken(self.book[:180]),
+            part_start=0,part_end=200,is_final_part=False)
+        start_warnings=[x for x in leading
+                        if x.get('boundary_edge')=='start']
+        self.assertEqual(len(start_warnings),1,leading)
+        self.assertEqual(start_warnings[0]['expected'],'не')
+
+        end_book=self.book[:170]+['не']
+        trailing,_,_=compare(
+            end_book,spoken(self.book[40:170],200),
+            cursor=40,part_start=200,part_end=400,is_final_part=True)
+        end_warnings=[x for x in trailing
+                      if x.get('boundary_edge')=='end']
+        self.assertEqual(len(end_warnings),1,trailing)
+        self.assertEqual(end_warnings[0]['expected'],'не')
+
     def test_long_boundary_gap_preserves_every_original_word_in_word(self):
         # A 70-word omitted paragraph at a 20-minute joint used to be
         # silently shortened to 38 words even in the optional full Word.
