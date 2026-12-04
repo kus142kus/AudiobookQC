@@ -100,9 +100,10 @@ class ReviewVisibilityTests(unittest.TestCase):
         for item in ('deferred','unconfirmed','ending','formatted','acoustic','confirmed'):
             self.assertIn(item,ids)
 
-    def test_loud_acoustic_event_stays_out_of_narrator_default_queue(self):
-        # Even if the audio detector considers a clip serious, this does not
-        # establish a narrator's misreading. The optional view retains it.
+    def test_true_clipping_is_separate_from_narrator_misreading(self):
+        # A clipping waveform is a significant AUDIO defect, not proof of
+        # misreading. It belongs in the short sound-review list while stress
+        # guesses remain optional.
         self.items.extend([
             candidate('clipping-high','—','хрип',kind='clipping',
                       severity='high',confirmed=False),
@@ -111,7 +112,7 @@ class ReviewVisibilityTests(unittest.TestCase):
         ])
         normal=self.project(False)
         detailed=self.project(True)
-        self.assertNotIn('clipping-high',{x['id'] for x in normal['issues']})
+        self.assertIn('clipping-high',{x['id'] for x in normal['issues']})
         self.assertNotIn('stress-high',{x['id'] for x in normal['issues']})
         self.assertIn('clipping-high',{x['id'] for x in detailed['issues']})
         self.assertIn('stress-high',{x['id'] for x in detailed['issues']})
