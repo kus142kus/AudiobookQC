@@ -319,6 +319,7 @@ class Bridge:
                 'word_updated': on_completed_part}
 
     def open_reports(self, pid: str):
+        worker.ensure_report_filter_current(pid)
         worker.load_job(pid)
         folder = worker.job_dir(pid) / "reports"
         folder.mkdir(parents=True, exist_ok=True)
@@ -331,6 +332,7 @@ class Bridge:
         return True
 
     def save_report(self, pid: str, part_index: int):
+        worker.ensure_report_filter_current(pid)
         job = worker.load_job(pid)
         ready = {int(p["index"]) for p in job["parts"] if p.get("status")=="done"}
         index = int(part_index)
