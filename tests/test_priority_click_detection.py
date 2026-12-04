@@ -15,6 +15,7 @@ import numpy as np
 from docx import Document
 
 from audiobook_qc.acoustics import detect_clicks_pcm, inspect_wav
+from audiobook_qc.click_review import select_editorial_clicks
 from audiobook_qc.report import generate_report, _acoustic_time
 from audiobook_qc.desktop_web import review_clip_window, Bridge
 from audiobook_qc import worker
@@ -231,8 +232,13 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
     def test_main_word_must_include_clicks_before_textual_candidates(self):
         strong = {'kind':'click','id':'click-1','start':41.37,'end':41.49,
                   'severity':'review','confidence':'medium',
+                  'click_detector_version':4,
+                  'acoustic_contrast':18.0,'acoustic_strength':.12,
+                  'acoustic_shape':5.0,
                   'reason':'Возможный короткий щелчок','spoken':'—','expected':'—'}
-        weak = dict(strong, id='click-2',start=42.2,end=42.32,confidence='low')
+        weak = dict(strong, id='click-2',start=42.2,end=42.32,confidence='low',
+                    acoustic_contrast=4,acoustic_strength=.007,
+                    acoustic_shape=1.1)
         lexical = {'kind':'replacement','id':'word-1','start':50,'end':51,
                    'expected':'вошёл','spoken':'вышел','severity':'high',
                    'rechecked':True,'dual_checked':True,'dual_confirmed':True}
@@ -249,16 +255,69 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
             alltext+=' '.join(c.text for t in d.tables for r in t.rows for c in r.cells)
             self.assertIn('ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ',alltext)
             self.assertIn('00:00:41.37',alltext)
-            self.assertIn('00:00:42.20',alltext)
+            self.assertNotIn('00:00:42.20',alltext)
             self.assertIn('вошёл',alltext)
             self.assertEqual(sum('Возможный щелчок' in c.text
-                          for t in d.tables for r in t.rows for c in r.cells),2)
+                          for t in d.tables for r in t.rows for c in r.cells),1)
             raw=' '.join(c.text for t in Document(full).tables
                          for r in t.rows for c in r.cells)
-            self.assertIn('00:00:42.20',raw)
+            self.assertNotIn('00:00:42.20',raw)
             headings=[p.text for p in d.paragraphs]
             self.assertLess(next(i for i,s in enumerate(headings) if 'ЩЕЛЧКИ' in s),
                             next(i for i,s in enumerate(headings) if 'замены' in s))
+
+    def test_speech_transient_flood_can_never_create_hundreds_of_word_pages(self):
+        # Real father beta7 report: 3,103 click hypotheses in 20min,
+        # 346 pages. Generic density test; unrelated books must work too.
+        clicks=[{'id':f'noise-{i}', 'kind':'click',
+                 'start':i*1200/3103., 'end':i*1200/3103.+.10,
+                 'severity':'review','confidence':'medium',
+                 'acoustic_contrast':8.5,'acoustic_strength':.03,
+                 'click_detector_version':3}
+                for i in range(3103)]
+        replacement={'id':'real-reading','kind':'replacement',
+                     'start':347,'end':348,'expected':'важность',
+                     'spoken':'важная','severity':'high','rechecked':True,
+                     'dual_confirmed':True,'dual_checked':True}
+        chosen, summary=select_editorial_clicks(clicks, start=0,end=1200)
+        self.assertEqual(len(chosen),0)
+        self.assertEqual(summary['raw'],3103)
+        self.assertTrue(summary['unreliable'])
+        with tempfile.TemporaryDirectory() as td:
+            for scope in ('essential','full'):
+                output=Path(td)/(scope+'.docx')
+                generate_report(output,{
+                    'audio_name':'book.mp3','text_name':'book.docx',
+                    'report_policy':'dual-gigaam'
+                },clicks+[replacement],0,1200,scope=scope)
+                doc=Document(output)
+                content=' '.join(p.text for p in doc.paragraphs)
+                cells=' '.join(c.text for t in doc.tables
+                               for r in t.rows for c in r.cells)
+                self.assertIn('ПОИСК',content.upper())
+                self.assertIn('3'+'103',content)
+                self.assertIn('важность',cells)
+                self.assertLess(sum(len(t.rows) for t in doc.tables),15)
+                self.assertNotIn('Возможный щелчок',cells)
+        # Human-confirmed real pops survive a flooded detector.
+        allowed,_=select_editorial_clicks(clicks,{
+            'noise-4':'fixed'
+        },start=0,end=1200)
+        self.assertEqual([x['id'] for x in allowed],['noise-4'])
+
+    def test_normal_recording_keeps_credible_clicks_only(self):
+        events=[
+            {'id':'real', 'kind':'click', 'start':34.2,
+             'click_detector_version':4,'acoustic_strength':.10,
+             'acoustic_contrast':18.0,'acoustic_shape':5.0},
+            {'id':'plosive','kind':'click','start':34.7,
+             'click_detector_version':4,'acoustic_strength':.07,
+             'acoustic_contrast':5.0,'acoustic_shape':1.2}
+        ]
+        kept,info=select_editorial_clicks(events,start=0,end=60)
+        self.assertEqual([x['id'] for x in kept],['real'])
+        self.assertEqual(info['suppressed'],1)
+        self.assertFalse(info['unreliable'])
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):
         with tempfile.TemporaryDirectory() as td:
