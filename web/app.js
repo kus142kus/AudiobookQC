@@ -36,7 +36,7 @@ function renderProject(p){
  const clickWarning=p.click_detector_unreliable
    ? `⚠ Автоматический поиск звуковых меток в этой записи недостаточно надёжен. Массовые похожие на речь сигналы исключены из списка исправлений. `
    : '';
- $('verificationCoverage').textContent=clickWarning+(p.alignment_incomplete?`⚠ ВАЖНО: проверка неполная — ${p.alignment_incomplete} участок(ов) без надёжного сопоставления с рукописью. Откройте замечания с таймкодами и прослушайте эти места. `:'')+`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
+ $('verificationCoverage').textContent=clickWarning+(p.alignment_incomplete?`⚠ Не удалось надёжно сопоставить ${p.alignment_incomplete} участок(ов) с рукописью. Проверьте отмеченные места. `:'')+(p.status==='completed'?'Проверка завершена. В Word — основные места для исправления, а не все догадки программы.':'Проверяем запись и сопоставляем озвучку с текстом.');
  $('issueCount').textContent=p.click_count||0;$('priorityCount').textContent=p.high_count;
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
  $('finalReportBtn').classList.toggle('hidden',p.status!=='completed');
@@ -64,7 +64,6 @@ async function removeProject(pid){const project=state.projects.find(p=>p.id===pi
  if(!confirm(`Удалить проект «${project.name}» вместе с его копиями аудио, текста и отчётами?\n\nИсходные файлы вне приложения сохранятся.`))return;
  try{await invoke('delete',pid);if(state.id===pid){state.id=null;state.project=null;state.selected=null;show('new')}await refreshProjects();notify('Проект удалён')}catch(e){notify(e.message||e)}}
 async function downloadPart(index){try{await invoke('save_report',state.id,index)}catch(e){notify(e.message||e)}}
-async function openReports(){try{await invoke('open_reports',state.id)}catch(e){notify(e.message||e)}}
 async function selectIssue(id){state.selected=id;renderIssues(state.project.issues);$('playBtn').disabled=true;$('playBtn').textContent='Подготовка аудио…';$('timeline').value=0;
  try{state.clip=await invoke('load_clip',state.id,id);applyPlayer(state.clip);$('playBtn').disabled=false;$('playBtn').textContent='▶ Слушать';}
  catch(e){$('playBtn').disabled=false;$('playBtn').textContent='▶ Слушать';notify('Не удалось подготовить фрагмент: '+(e.message||e))}}
