@@ -319,6 +319,49 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         self.assertEqual(info['suppressed'],1)
         self.assertFalse(info['unreliable'])
 
+    def test_existing_completed_project_exports_are_rebuilt_once_from_saved_json(self):
+        # Father's 346-page Beta7 DOCX must NOT remain the default Word
+        # after upgrading. No MP3, Whisper, ASR or manual patch is needed.
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            pid=uuid.uuid4().hex
+            base=root/'projects'/pid
+            (base/'parts').mkdir(parents=True)
+            (base/'reports').mkdir()
+            (base/'chunks').mkdir()
+            clicks=[{'id':f'v3-plosive-{i}','kind':'click',
+                     'start':i*.24,'end':i*.24+.1,
+                     'acoustic_contrast':8,'acoustic_strength':.025,
+                     'click_detector_version':3}
+                    for i in range(250)]
+            real={'id':'real-words','kind':'replacement',
+                  'start':30.,'end':31.,'expected':'важность',
+                  'spoken':'важная','rechecked':True,'severity':'high',
+                  'dual_confirmed':True,'dual_checked':True}
+            job={'id':pid,'status':'completed','duration':60.,
+                 'audio_name':'book.mp3','text_name':'book.docx',
+                 'report_policy':'dual-gigaam','verification_mode':'thorough',
+                 'parts':[{'index':1,'start':0.,'end':60.,'status':'done'}]}
+            with patch.object(worker,'ROOT',root):
+                worker.save_job(job)
+                worker.write_json(base/'parts'/'part-001.json',
+                                  {'issues':clicks+[real]})
+                stale=base/'reports'/'Часть_001.docx'
+                stale.write_bytes(b'old-report-do-not-reuse')
+                self.assertTrue(worker.ensure_report_filter_current(pid))
+                out=Document(stale)
+                body=' '.join(c.text for t in out.tables
+                              for row in t.rows for c in row.cells)
+                headings=' '.join(p.text for p in out.paragraphs)
+                self.assertNotIn('Возможный щелчок',body)
+                self.assertIn('важность',body)
+                self.assertIn('250',headings)
+                self.assertLess(sum(len(t.rows) for t in out.tables),14)
+                self.assertEqual(len(worker.all_issues(pid)),251)
+                self.assertEqual(
+                    worker.load_job(pid)['report_filter_version'],2)
+                self.assertFalse(worker.ensure_report_filter_current(pid))
+
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
