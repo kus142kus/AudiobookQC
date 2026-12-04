@@ -615,12 +615,15 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
     selected_clicks, click_quality = select_editorial_clicks(
         issues, reviews, start=start, end=end)
     visible_ids = {item.get('id') for item in selected_clicks}
+    # Only the MAIN correction sheet rejects speculative YAMNet noise.
+    # An explicitly requested full evidence journal keeps its legacy
+    # diagnostic detail without masquerading as narrator mistakes.
     sound_ids = {item.get('id') for item in select_actionable_sounds(
         advisory, reviews, start=start, end=end)}
     advisory = [item for item in advisory
                 if (item.get('kind') == 'click' and item.get('id') in visible_ids)
                 or (item.get('kind') in ('sound_event','clipping','hum','hiss','level_jump')
-                    and item.get('id') in sound_ids)
+                    and (scope == 'full' or item.get('id') in sound_ids))
                 or item.get('kind') not in (
                     'click','sound_event','clipping','hum','hiss','level_jump')]
 

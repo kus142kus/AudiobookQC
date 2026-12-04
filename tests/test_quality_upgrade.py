@@ -135,7 +135,8 @@ class IntegrationTests(unittest.TestCase):
         import audiobook_qc.desktop as desk
         self.assertIs(desk.delete_saved_project,delete_saved_project)
         self.assertTrue(callable(Bridge().delete))
-        self.assertIn('id="glossary"',bundled_html())
+        self.assertIn('id="pickFolder"',bundled_html())
+        self.assertNotIn('id="glossary"',bundled_html())
 
     def test_new_quality_model_does_not_leak_into_legacy(self):
         with tempfile.TemporaryDirectory() as td:
