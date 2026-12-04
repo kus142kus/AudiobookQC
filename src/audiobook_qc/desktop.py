@@ -86,7 +86,7 @@ def create_project(audio: Path, manuscript: Path, part_minutes: int = 20,
                'audio_stored': target_audio, 'text_stored':target_text,
                'duration': duration, 'part_minutes':part_minutes,
                'model':model, 'report_policy':'dual-gigaam', 'quality_mode':'extended-v1',
-               'verification_mode':verification_mode, 'status':'ready', 'processed_seconds':0,
+               'verification_mode':verification_mode, 'compact_reports':True, 'status':'ready', 'processed_seconds':0,
                'cursor':0, 'message':'Готово к анализу', 'parts':parts}
         worker.save_job(job)
         return pid
