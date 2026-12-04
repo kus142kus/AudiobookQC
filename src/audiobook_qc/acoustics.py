@@ -10,7 +10,7 @@ import hashlib
 import wave
 from pathlib import Path
 
-CLICK_DETECTOR_VERSION = 7
+CLICK_DETECTOR_VERSION = 8
 
 
 def _issue(kind: str, start: float, end: float, reason: str,
@@ -133,6 +133,24 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
             'Локальный короткий импульс: возможный щелчок ртом, микрофоном '
             'или монтажный артефакт. Сверьте прослушиванием в наушниках.',
             confidence='medium' if strong else 'low')
+        # A true one-sample digital/edit pop can be audible ON TOP OF
+        # narration; the flanks are not silent, so pause-only detection
+        # inevitably misses it. This is a separate independent waveform
+        # signature: a near-needle second-derivative spike, not the
+        # sustained broad high-frequency onset of a spoken consonant.
+        center = idx * size + offset
+        radius_samples = max(8, int(sr*.0015))
+        lo = max(1, center-radius_samples)
+        hi = min(data.size-1, center+radius_samples+1)
+        window_second = second[lo:hi]
+        local_max = float(np.max(window_second)) if window_second.size else 0.0
+        count_strong = int(np.count_nonzero(
+            window_second >= max(.0001, local_max*.30)))
+        finding['acoustic_needle_pop'] = bool(
+            local_max >= .002 and count_strong <= 5
+            and peak[idx] >= .005 and contrast[idx] >= 16
+            and shape >= 12)
+        finding['acoustic_needle_samples'] = count_strong
         finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
         finding['acoustic_strength'] = round(float(peak[idx]), 4)
         finding['acoustic_shape'] = round(shape, 2)

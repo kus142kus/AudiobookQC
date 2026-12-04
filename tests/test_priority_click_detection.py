@@ -443,6 +443,27 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         self.assertEqual([x['id'] for x in selected],
                          ['actual-silent-marker'])
 
+    def test_overlaid_digital_pop_has_narrow_second_derivative_evidence(self):
+        voice=samples(seconds=4)
+        voice[round(1.37*RATE)] += .14
+        found=detect_clicks_pcm(voice,RATE,0,4)
+        self.assertEqual(len(found),1,found)
+        self.assertFalse(found[0]['acoustic_isolated_marker'])
+        self.assertTrue(found[0]['acoustic_needle_pop'],found)
+        selected,quality=select_editorial_clicks(found,start=0,end=4)
+        self.assertEqual(len(selected),1,(found,quality))
+
+    def test_v8_narrow_signature_is_never_an_unbounded_speech_flood_bypass(self):
+        raw=[{'kind':'click','id':f'speech-{i}', 'start':i*.20,
+              'click_detector_version':8,
+              'acoustic_strength':.10, 'acoustic_contrast':25,
+              'acoustic_shape':22, 'acoustic_needle_pop':True,
+              'acoustic_isolated_marker':False}
+             for i in range(100)]
+        selected,quality=select_editorial_clicks(raw,start=0,end=60)
+        self.assertTrue(quality['unreliable'])
+        self.assertEqual(selected,[],selected)
+
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
             {'id':'real', 'kind':'click', 'start':34.2,
@@ -530,7 +551,7 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                 self.assertLess(sum(len(t.rows) for t in out.tables),14)
                 self.assertEqual(len(worker.all_issues(pid)),251)
                 self.assertEqual(
-                    worker.load_job(pid)['report_filter_version'],5)
+                    worker.load_job(pid)['report_filter_version'],6)
                 self.assertFalse(worker.ensure_report_filter_current(pid))
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):

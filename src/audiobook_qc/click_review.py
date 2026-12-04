@@ -83,11 +83,22 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
             # contain dozens of plosives: raw low density does NOT establish
             # an edit marker. It must pass an independent quiet-pocket gate.
             # Older saved projects retain their legacy review semantics.
-            acceptable = (isolated if detector >= 7 else
-                          (isolated or
-                           (detector >= 4 and peak >= .020
-                            and contrast >= 9 and shape >= 4.5) or
-                           quiet_distinct))
+            if detector >= 8:
+                # A physically narrow edit pop may be overlaid on
+                # narration; this independent single-sample signature is
+                # only trusted when normal candidate density indicates the
+                # broad detector has not confused most speech with pops.
+                needle = (item.get('acoustic_needle_pop') is True
+                          and peak >= .005 and contrast >= 16
+                          and shape >= 12)
+                acceptable = isolated or needle
+            elif detector >= 7:
+                acceptable = isolated
+            else:
+                acceptable = (isolated or
+                              (detector >= 4 and peak >= .020
+                               and contrast >= 9 and shape >= 4.5)
+                              or quiet_distinct)
             limit = MAX_ORDINARY_CLICKS_PER_MINUTE
         if not acceptable:
             continue
