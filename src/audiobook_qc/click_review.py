@@ -78,10 +78,16 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         else:
             quiet_distinct = (detector >= 4 and peak >= .0025
                               and contrast >= 15 and shape >= 7)
-            acceptable = (isolated or
-                          (detector >= 4 and peak >= .020
-                           and contrast >= 9 and shape >= 4.5) or
-                          quiet_distinct)
+            # NEW detector v7 never promotes a loud consonant merely
+            # because its derivative is sharp. A clean recording can still
+            # contain dozens of plosives: raw low density does NOT establish
+            # an edit marker. It must pass an independent quiet-pocket gate.
+            # Older saved projects retain their legacy review semantics.
+            acceptable = (isolated if detector >= 7 else
+                          (isolated or
+                           (detector >= 4 and peak >= .020
+                            and contrast >= 9 and shape >= 4.5) or
+                           quiet_distinct))
             limit = MAX_ORDINARY_CLICKS_PER_MINUTE
         if not acceptable:
             continue

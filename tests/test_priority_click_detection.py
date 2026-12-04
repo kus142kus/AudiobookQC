@@ -424,6 +424,25 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         self.assertTrue(info['unreliable'])
         self.assertEqual([x['id'] for x in selected],['speech-7'])
 
+    def test_v7_sparse_loud_consonants_cannot_fill_word_without_pause_evidence(self):
+        # A low-density recording is not automatically clean: five strong
+        # plosives over 20 minutes are still not editing markers.
+        raw=[{'kind':'click','id':f'consonant-{i}', 'start':i*200.,
+              'click_detector_version':7,
+              'acoustic_strength':.18,'acoustic_contrast':35,
+              'acoustic_shape':22,'acoustic_isolated_marker':False}
+             for i in range(5)]
+        selected,quality=select_editorial_clicks(raw,start=0,end=1200)
+        self.assertFalse(quality['unreliable'])
+        self.assertEqual(selected,[],selected)
+        raw.append({'kind':'click','id':'actual-silent-marker','start':940.,
+                    'click_detector_version':7,
+                    'acoustic_strength':.042,'acoustic_contrast':26,
+                    'acoustic_shape':15,'acoustic_isolated_marker':True})
+        selected,_=select_editorial_clicks(raw,start=0,end=1200)
+        self.assertEqual([x['id'] for x in selected],
+                         ['actual-silent-marker'])
+
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
             {'id':'real', 'kind':'click', 'start':34.2,
