@@ -21,6 +21,7 @@ from docx.shared import Cm, Pt, RGBColor
 from .analysis import (fmt_time, effective_severity, low_value_difference,
                        close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
                        high_impact_unconfirmed, high_impact_word_contrast)
+from .click_review import select_editorial_clicks
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -350,6 +351,18 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
            'НЕ означает, что ошибок нет. Прослушайте указанные таймкоды.',
            size=9.0, color='amber_text', bold=True, before=5, after=6)
 
+    acoustic_quality = metadata.get('click_quality', {})
+    if acoustic_quality.get('unreliable'):
+        _p(d,
+           'ВНИМАНИЕ: поиск щелчков в этой записи не прошёл контроль '
+           'достоверности. Детектор отметил ' +
+           str(acoustic_quality.get('raw', 0)) +
+           ' коротких импульсов, в том числе обычные речевые звуки. '
+           'Неподтверждённые массовые сигналы убраны из Word, '
+           'но это НЕ означает отсутствие настоящих щелчков. '
+           'Исходные гипотезы сохранены в проекте; требуется '
+           'повторная акустическая проверка.',
+           size=9.0, color='amber_text', bold=True, before=5, after=6)
     section_no = 1
     long_readings = []
     def add_reading(table, item, no):
@@ -593,6 +606,16 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                 needs_listening.append(entry)
                 pending_ids.add(item.get('id'))
 
+    # Never export every first-derivative spike as a mouth click: real
+    # narration caused 3,103 triggers in 20 minutes in the father's report,
+    # generating 346 pages. Share the SAME evidence/density gate with the GUI.
+    selected_clicks, click_quality = select_editorial_clicks(
+        issues, reviews, start=start, end=end)
+    visible_ids = {item.get('id') for item in selected_clicks}
+    advisory = [item for item in advisory
+                if item.get('kind') != 'click'
+                or item.get('id') in visible_ids]
+
     if scope == 'essential':
         # Include only a tiny, clearly UNCONFIRMED lexical-stress queue in
         # father's short Word. Generic ambiguous words without acoustic
@@ -607,9 +630,9 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         stress_candidates.sort(key=lambda item: (
             0 if item.get('stress_signal') == 'meaningful_yo_contrast' else 1,
             float(item.get('start', 0))))
-        # Clicks are the narrator's MAIN purpose. Keep every click
-        # candidate visible with a strong/weak confidence label; otherwise
-        # lower-volume pops vanish again from the default correction sheet.
+        # Mouth clicks remain important, but ONLY candidates passing
+        # the common acoustic-quality gate can enter the short correction
+        # report. Raw low-confidence spikes stay in project data.
         clicks = [item for item in advisory
                   if item.get('kind') == 'click']
         advisory = clicks + stress_candidates[:6 if final else 3]
@@ -647,6 +670,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
                                       and not i.get('dual_confirmed')) for i in issues),
         'uncertain': sum(i.get('kind') == 'uncertain' for i in issues),
         'alignment_failures': sum(bool(i.get('alignment_failure')) for i in issues),
+        'click_quality': click_quality,
     }, advisory=advisory, needs_listening=needs_listening,
         all_review_details=(scope == 'full'))
     # Review clicks can regenerate an already-finished part while the next
