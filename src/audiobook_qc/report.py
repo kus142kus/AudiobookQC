@@ -284,6 +284,55 @@ def _append_advisory(table, item, no):
                size=8.1, before=4)
 
 
+def _append_compact_finding(table, item: dict, no: int) -> None:
+    """One chronological editing row for both verified reading and audio.
+
+    This is deliberately separate from the legacy diagnostic layout.
+    Neither ASR hypotheses nor sound-classifier guesses are called proven.
+    """
+    row = table.add_row()
+    _nosplit(row)
+    for cell, width in zip(row.cells, (2.2, 4.4, 4.4, 6.3)):
+        cell.width = Cm(width)
+        _shade(cell, 'white' if no % 2 else 'stripe')
+    kind = item.get('kind', '')
+    audio = kind in ADVISORY_KINDS
+    stamp = (_acoustic_time(item.get('start', 0))
+             if kind == 'click' else fmt_time(item.get('start', 0)))
+    _cell(row.cells[0], f'{no:02d} / {stamp}', size=9.0,
+          color='blue', bold=True)
+    if audio:
+        _cell(row.cells[1], '—', size=9.2)
+        _cell(row.cells[2], CATEGORIES.get(kind, 'Проверить звук'),
+              size=9.1, bold=True)
+        action = ('Прослушать короткий импульс в контексте. Возможная метка.'
+                  if kind == 'click' else
+                  _event_explanation(item))
+        _cell(row.cells[3], 'Звук · возможный дефект', size=9.1,
+              color='navy', bold=True)
+        _extra(row.cells[3], action, size=8.4)
+    else:
+        _cell(row.cells[1], item.get('expected') or '—', size=9.6,
+              bold=True, preserve_full_text=True)
+        _cell(row.cells[2], item.get('spoken') or '—', size=9.6,
+              bold=True, preserve_full_text=True)
+        unconfirmed = bool(item.get('_needs_listening'))
+        _cell(row.cells[3],
+              ('Проверить на слух · не подтверждено' if unconfirmed else
+               CATEGORIES.get(kind, 'Расхождение')),
+              size=9.0, color='navy', bold=True)
+        _extra(row.cells[3],
+               ('Возможное важное расхождение. Сверить рукопись и аудио.'
+                if unconfirmed else _action(item)), size=8.4)
+    status = item.get('review', 'todo')
+    if status in ('fixed', 'false'):
+        _extra(row.cells[3], 'Отметка: ' + _status(status),
+               size=8.1, color='green', before=3)
+    else:
+        _extra(row.cells[3], '□ Исправить    □ Не ошибка',
+               size=8.0, before=3)
+
+
 def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                advisory: list[dict] | None = None,
                needs_listening: list[dict] | None = None,
@@ -391,92 +440,124 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                for k in ('expected', 'spoken')):
             long_readings.append(item)
 
-    # Mouth clicks and edit pops are a primary narrator task: put them first.
-    if click_advisory:
-        _section(d, 'ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ — ПРОСЛУШАТЬ', section_no)
-        _p(d, 'Кандидаты получены из звукового сигнала, не из распознавания слов. '
-           'Они не доказывают дефект, но отмечены для проверки в наушниках.',
-           size=8.5, color='amber_text', after=5)
-        click_table = _new_table(d,
-            ('№ / ТОЧНОЕ ВРЕМЯ', 'ВОЗМОЖНЫЙ ДЕФЕКТ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
-            (2.2, 4.5, 10.6))
-        for i, item in enumerate(click_advisory, 1):
-            _append_advisory(click_table, item, i)
-        section_no += 1
-    _section(d, 'Кандидаты: замены, пропуски и повторы', section_no)
-    if primary:
-        table = _new_table(d,
-            ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
-            (2.2, 4.4, 4.4, 6.3))
-        for i, item in enumerate(primary, 1):
-            add_reading(table, item, i)
-    else:
-        _p(d, 'По выбранным критериям серьёзных кандидатов нет. Это НЕ гарантирует отсутствия ошибок.',
-           size=9.4, color='muted', before=3, after=4)
-
-    needs_listening = needs_listening or []
-    if needs_listening:
-        section_no += 1
-        _section(d, 'ВАЖНО: неподтверждённые участки для прослушивания', section_no)
-        _p(d, 'Это не установленные ошибки. Программа не получила независимого доказательства; '
-           'границы записи особенно важно сверить вручную.',
-           size=8.4, color='amber_text', after=4)
-        table = _new_table(d,
-            ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ПРИЧИНА ПРОВЕРКИ'),
-            (2.2, 4.4, 4.4, 6.3))
-        # Boundary warnings must not be hidden by the 10-item budget for
-        # routine unverified candidates; these indicate possible blind spots.
-        boundary_rows = [item for item in needs_listening if item.get('boundary_candidate')]
-        other_rows = [item for item in needs_listening if not item.get('boundary_candidate')]
-        # Rank unverified candidates by real listening value; sort selected
-        # entries by time so the narrator can check them efficiently.
-        ranked = sorted(other_rows, key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
-        high_value = ranked if all_review_details else ranked[:10]
-        shown = sorted(boundary_rows + high_value, key=lambda x: float(x.get('start', 0)))
-        for i, item in enumerate(shown, 1):
-            add_reading(table, item, i)
-        if not all_review_details and len(other_rows)>10:
-            _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные» и в дополнительном Word-журнале.',
-               size=8.2, color='muted', before=3)
-
-    if editorial:
-        section_no += 1
-        _section(d, 'Небольшие редакционные отличия', section_no)
-        _p(d, 'Разные формы слов могут звучать естественно; проверяйте только при требовании дословности.',
-           size=8.5, color='muted', after=5)
-        table = _new_table(d,
-            ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
-            (2.2, 4.4, 4.4, 6.3))
-        for i, item in enumerate(editorial, 1):
-            add_reading(table, item, i)
-
-    if other_advisory:
-        advisory = other_advisory
-        if len(advisory) <= 2:
-            # A single speculative click must not create a nearly empty page.
-            _p(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ (кратко):',
-               size=8.0, color='muted', before=5, after=1)
-            _p(d, 'Эти предположения не являются установленным браком.',
-               size=8.0, color='muted', after=2)
-            mini = _new_table(d,
-                ('№ / ВРЕМЯ','ВОЗМОЖНОЕ СОБЫТИЕ','ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
-                (2.2, 4.5, 10.6))
-            for i, item in enumerate(advisory, 1):
-                _append_advisory(mini, item, i)
+    if metadata.get('compact_reports'):
+        # Father follows time, not detector type. A click at 15:00 must not
+        # appear before a major reading omission at 01:00, and source words
+        # must remain distinguishable from unconfirmed sound hypotheses.
+        combined: list[dict] = list(primary) + list(advisory)
+        combined.extend(dict(item, _needs_listening=True)
+                        for item in (needs_listening or []))
+        unique: dict[str, dict] = {}
+        for item in combined:
+            identity = str(item.get('id') or
+                           f"{item.get('kind')}|{item.get('start')}|{item.get('expected')}")
+            if identity not in unique:
+                unique[identity] = item
+        combined = sorted(unique.values(),
+                          key=lambda item: (float(item.get('start', 0)),
+                                            item.get('kind', '')))
+        _section(d, 'МЕСТА ДЛЯ ПРОВЕРКИ ПО ВРЕМЕНИ', section_no)
+        if combined:
+            table = _new_table(
+                d, ('№ / ВРЕМЯ', 'ПО РУКОПИСИ / ОЖИДАЕТСЯ',
+                    'РАСПОЗНАНО / ЗВУК', 'ТИП / ЧТО ПРОВЕРИТЬ'),
+                (2.2, 4.4, 4.4, 6.3))
+            for no, item in enumerate(combined, 1):
+                _append_compact_finding(table, item, no)
+                if (item.get('kind') not in ADVISORY_KINDS and
+                    any(len(re.sub(r'\s+', ' ', str(item.get(k) or '—')).strip()) > 220
+                        for k in ('expected', 'spoken'))):
+                    long_readings.append(item)
         else:
-            section_no += 1
-            _section(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ', section_no)
-            _p(d, 'События ниже не являются установленным браком: это предположения алгоритмов.',
-               size=8.6, color='amber_text', after=6)
-            table = _new_table(d,
-                ('№ / ВРЕМЯ', 'ВОЗМОЖНОЕ СОБЫТИЕ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+            _p(d, 'Существенных кандидатов не выявлено. '
+               'Это не доказывает отсутствие ошибок в записи.',
+               size=9.3, color='muted', before=3, after=4)
+    else:
+        # Mouth clicks and edit pops are a primary narrator task: put them first.
+        if click_advisory:
+            _section(d, 'ЗВУК: ВОЗМОЖНЫЕ ЩЕЛЧКИ — ПРОСЛУШАТЬ', section_no)
+            _p(d, 'Кандидаты получены из звукового сигнала, не из распознавания слов. '
+               'Они не доказывают дефект, но отмечены для проверки в наушниках.',
+               size=8.5, color='amber_text', after=5)
+            click_table = _new_table(d,
+                ('№ / ТОЧНОЕ ВРЕМЯ', 'ВОЗМОЖНЫЙ ДЕФЕКТ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
                 (2.2, 4.5, 10.6))
-            for i, item in enumerate(advisory if all_review_details else advisory[:35], 1):
-                _append_advisory(table, item, i)
-            if not all_review_details and len(advisory) > 35:
-                _p(d, f'Остальные {len(advisory)-35} предположений доступны в дополнительном Word-журнале.',
-                   size=8.5, color='muted', before=4)
+            for i, item in enumerate(click_advisory, 1):
+                _append_advisory(click_table, item, i)
+            section_no += 1
+        _section(d, 'Кандидаты: замены, пропуски и повторы', section_no)
+        if primary:
+            table = _new_table(d,
+                ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
+                (2.2, 4.4, 4.4, 6.3))
+            for i, item in enumerate(primary, 1):
+                add_reading(table, item, i)
+        else:
+            _p(d, 'По выбранным критериям серьёзных кандидатов нет. Это НЕ гарантирует отсутствия ошибок.',
+               size=9.4, color='muted', before=3, after=4)
 
+        needs_listening = needs_listening or []
+        if needs_listening:
+            section_no += 1
+            _section(d, 'ВАЖНО: неподтверждённые участки для прослушивания', section_no)
+            _p(d, 'Это не установленные ошибки. Программа не получила независимого доказательства; '
+               'границы записи особенно важно сверить вручную.',
+               size=8.4, color='amber_text', after=4)
+            table = _new_table(d,
+                ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ПРИЧИНА ПРОВЕРКИ'),
+                (2.2, 4.4, 4.4, 6.3))
+            # Boundary warnings must not be hidden by the 10-item budget for
+            # routine unverified candidates; these indicate possible blind spots.
+            boundary_rows = [item for item in needs_listening if item.get('boundary_candidate')]
+            other_rows = [item for item in needs_listening if not item.get('boundary_candidate')]
+            # Rank unverified candidates by real listening value; sort selected
+            # entries by time so the narrator can check them efficiently.
+            ranked = sorted(other_rows, key=lambda x: (-_listening_priority(x), float(x.get('start', 0))))
+            high_value = ranked if all_review_details else ranked[:10]
+            shown = sorted(boundary_rows + high_value, key=lambda x: float(x.get('start', 0)))
+            for i, item in enumerate(shown, 1):
+                add_reading(table, item, i)
+            if not all_review_details and len(other_rows)>10:
+                _p(d, f'Ещё {len(other_rows)-10} кандидатов — в интерфейсе «Показывать сомнительные» и в дополнительном Word-журнале.',
+                   size=8.2, color='muted', before=3)
+
+        if editorial:
+            section_no += 1
+            _section(d, 'Небольшие редакционные отличия', section_no)
+            _p(d, 'Разные формы слов могут звучать естественно; проверяйте только при требовании дословности.',
+               size=8.5, color='muted', after=5)
+            table = _new_table(d,
+                ('№ / ВРЕМЯ', 'ПО РУКОПИСИ', 'РАСПОЗНАНО', 'ТИП / ЧТО СДЕЛАТЬ'),
+                (2.2, 4.4, 4.4, 6.3))
+            for i, item in enumerate(editorial, 1):
+                add_reading(table, item, i)
+
+        if other_advisory:
+            advisory = other_advisory
+            if len(advisory) <= 2:
+                # A single speculative click must not create a nearly empty page.
+                _p(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ (кратко):',
+                   size=8.0, color='muted', before=5, after=1)
+                _p(d, 'Эти предположения не являются установленным браком.',
+                   size=8.0, color='muted', after=2)
+                mini = _new_table(d,
+                    ('№ / ВРЕМЯ','ВОЗМОЖНОЕ СОБЫТИЕ','ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+                    (2.2, 4.5, 10.6))
+                for i, item in enumerate(advisory, 1):
+                    _append_advisory(mini, item, i)
+            else:
+                section_no += 1
+                _section(d, 'ЗВУК, УДАРЕНИЯ И ИНТОНАЦИЯ — ТОЛЬКО ДЛЯ ПРОСЛУШИВАНИЯ', section_no)
+                _p(d, 'События ниже не являются установленным браком: это предположения алгоритмов.',
+                   size=8.6, color='amber_text', after=6)
+                table = _new_table(d,
+                    ('№ / ВРЕМЯ', 'ВОЗМОЖНОЕ СОБЫТИЕ', 'ОБЪЯСНЕНИЕ / ДЕЙСТВИЕ'),
+                    (2.2, 4.5, 10.6))
+                for i, item in enumerate(advisory if all_review_details else advisory[:35], 1):
+                    _append_advisory(table, item, i)
+                if not all_review_details and len(advisory) > 35:
+                    _p(d, f'Остальные {len(advisory)-35} предположений доступны в дополнительном Word-журнале.',
+                       size=8.5, color='muted', before=4)
     if long_readings:
         section_no += 1
         _section(d, 'Полный текст длинных фрагментов', section_no)
@@ -493,7 +574,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
                 _p(d, label + ': ' + full, size=9.2, after=3)
     if metadata.get('uncertain'):
         _p(d, f'Не удалось надёжно сопоставить с рукописью: {metadata["uncertain"]} участков. '
-           'Проверьте полный журнал.', size=8.4, color='amber_text', before=9)
+           'Это слепые зоны автоматической проверки.',
+           size=8.4, color='amber_text', before=9)
     _p(d, 'Порядок работы: откройте таймкод в приложении → прослушайте контекст → '
        'отметьте «Исправить» или «Не ошибка».', size=8.2, color='muted', before=12)
     foot = sec.footer.paragraphs[0]
