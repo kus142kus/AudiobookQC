@@ -17,6 +17,7 @@ from pathlib import Path
 from . import worker
 from .analysis import fmt_time, effective_severity, high_impact_unconfirmed
 from .report import ADVISORY_KINDS, _acoustic_time
+from .click_review import select_editorial_clicks
 from .desktop import create_project, list_projects, delete_saved_project, ClipPlayer
 from .offline import DEFAULT_MODEL, offline_environment
 
@@ -131,6 +132,8 @@ class Bridge:
         job = worker.load_job(pid)
         issues = worker.all_issues(pid)
         reviews = worker.read_json(worker.job_dir(pid) / "reviews.json", {})
+        important_clicks, click_quality = select_editorial_clicks(issues, reviews)
+        important_click_ids = {item.get('id') for item in important_clicks}
         filtered = []
         for issue in issues:
             if not uncertain:
@@ -141,6 +144,8 @@ class Bridge:
                 if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
                     continue
                 if issue.get('kind') == 'click':
+                    if issue.get('id') not in important_click_ids:
+                        continue
                     filtered.append({
                         "id": issue["id"], "start": issue.get("start", 0.0),
                         "end": issue.get("end", 0.0),
@@ -220,9 +225,10 @@ class Bridge:
                 "alignment_incomplete": sum(bool(x.get('alignment_failure'))
                                             and reviews.get(x.get('id')) != 'false'
                                             for x in issues),
-                "click_count": sum(
-                    i.get('kind') == 'click' and
-                    reviews.get(i.get('id')) != 'false' for i in issues),
+                "click_count": len(important_clicks),
+                "click_raw_count": click_quality['raw'],
+                "click_suppressed_count": click_quality['suppressed'],
+                "click_detector_unreliable": click_quality['unreliable'],
                 "click_rescan_status": job.get('click_rescan_status', ''),
                 "parts": parts, "issues": filtered, "all_count": len(issues),
                 "high_count": sum(selected_high(x) for x in issues),
