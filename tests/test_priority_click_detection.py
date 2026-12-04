@@ -511,7 +511,7 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                 self.assertLess(sum(len(t.rows) for t in out.tables),14)
                 self.assertEqual(len(worker.all_issues(pid)),251)
                 self.assertEqual(
-                    worker.load_job(pid)['report_filter_version'],4)
+                    worker.load_job(pid)['report_filter_version'],5)
                 self.assertFalse(worker.ensure_report_filter_current(pid))
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):
