@@ -52,7 +52,7 @@ jobs:
         if: steps.source.outputs.publish == 'true'
         shell: bash
         env:
-          AQC_RELEASE_TAG: v2.0.0-beta.11
+          AQC_RELEASE_TAG: v2.0.0-beta.12
         run: |
           set -euo pipefail
           python scripts/verify_release_contract.py --github-output
