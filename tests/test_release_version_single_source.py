@@ -43,7 +43,7 @@ class ReleaseContractSingleSourceTests(unittest.TestCase):
             installer=root/'scripts/build_installer.py'
             installer.write_text(installer.read_text('utf-8').replace(
                 "RELEASE_TAG = 'v2.0.0-beta.9'", "RELEASE_TAG = 'v2.0.0-beta.10'"),encoding='utf-8')
-            self.assertEqual(release_check.check(root), 'v2.0.0-beta.9')
+            self.assertEqual(release_check.check(root), 'v2.0.0-beta.10')
 
     def test_version_step_must_be_present_and_uncoupled_from_old_tag(self):
         with tempfile.TemporaryDirectory() as td:
