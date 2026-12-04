@@ -14,7 +14,7 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertNotIn('<a class="logo" href="./">', PAGE)
 
     def test_all_version_statuses_match_single_public_release(self):
-        self.assertIn("const expectedTag='v2.0.0-beta.8';", PAGE)
+        self.assertIn("const expectedTag='v2.0.0-beta.9';", PAGE)
         self.assertNotIn("Beta 1", PAGE)
         self.assertIn("версия 2.0 Beta 8", PAGE)
         self.assertIn("Проверенный комплект пока недоступен", PAGE)
@@ -23,7 +23,7 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertNotIn("Открыть страницу загрузки", README)
         self.assertIn("https://github.com/kus142kus/AudiobookQC/releases",
                       README)
-        self.assertNotIn("releases/tag/v2.0.0-beta.8",README)
+        self.assertNotIn("releases/tag/v2.0.0-beta.9",README)
         self.assertIn("https://kus142kus.github.io/AudiobookQC/#downloads", README)
 
 
