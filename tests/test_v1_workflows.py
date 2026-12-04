@@ -170,6 +170,22 @@ class FinalReportDownloadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'после завершения'):
                     bridge.save_report('a'*32, 0)
 
+class LegacyReportUpgradeTests(unittest.TestCase):
+    def test_incomplete_legacy_metadata_never_breaks_existing_word_download(self):
+        # Old projects may have a valid Word export but no duration field.
+        # In that case do not attempt a rebuild; save_report must remain usable.
+        from audiobook_qc import worker
+        for duration in (None, -1, float('nan'), 'inf', 'not-a-number'):
+            with self.subTest(duration=duration):
+                job = {'status': 'completed', 'parts': []}
+                if duration is not None:
+                    job['duration'] = duration
+                with patch('audiobook_qc.worker.load_job', return_value=job), \
+                     patch('audiobook_qc.worker.refresh_reports') as rebuild:
+                    self.assertFalse(worker.ensure_report_filter_current('a' * 32))
+                    rebuild.assert_not_called()
+
+
 class CheckpointSafetyTests(unittest.TestCase):
     def test_rejects_json_with_wrong_word_layout_or_invalid_time(self):
         from audiobook_qc.worker import valid_chunk_checkpoint

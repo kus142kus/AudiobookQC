@@ -791,6 +791,16 @@ def ensure_report_filter_current(pid: str) -> bool:
             return False
         if job.get('status') != 'completed':
             return False
+        # Older/incomplete projects may have an already-exported Word but
+        # lack reliable audio duration metadata. Never break downloading that
+        # existing Word just because automatic report migration cannot run.
+        # A complete project still upgrades in place without re-running ASR.
+        try:
+            duration = float(job.get('duration'))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if not math.isfinite(duration) or duration <= 0:
+            return False
         refresh_reports(pid)
         job = load_job(pid)
         job['report_filter_version'] = REPORT_FILTER_VERSION
