@@ -461,12 +461,13 @@ def verify_gui_backend() -> str:
 
 
 def _bound_mac_js_bridge_thread_lifecycle() -> None:
-    """Let WKWebView close without a hung non-daemon JS result thread.
+    """Let macOS WKWebView and Windows Qt close without hung JS result threads.
 
     pywebview 5/6 starts each JavaScript->Python call in
     webview.util.Thread(target=_call), then _call posts its answer back with
     window.evaluate_js(). Cocoa may shut down the window just before that
     return, leaving _call blocked indefinitely inside the stopped UI loop.
+    The same pywebview _call thread can remain on Windows Qt after closing.
     This is an upstream thread lifecycle problem, not an ASR failure.
 
     Change daemon policy ONLY for the internally named JS response thread.
@@ -474,7 +475,7 @@ def _bound_mac_js_bridge_thread_lifecycle() -> None:
     model workers and all our own application tasks. User edits use atomic
     worker.write_json; the view cannot keep the process alive after closing.
     """
-    if sys.platform != "darwin":
+    if sys.platform not in ("darwin", "win32"):
         return
     from webview import util
     original = getattr(util, "Thread", None)
