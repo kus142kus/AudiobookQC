@@ -65,9 +65,12 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
             continue
         # A genuinely isolated signal with quiet flanks on BOTH sides
         # has extra acoustic evidence beyond derivative peak loudness.
-        isolated = (detector >= 6 and
-                    item.get('acoustic_isolated_marker') is True and
-                    peak >= .020 and contrast >= 15 and shape >= 7)
+        isolated = (
+            item.get('acoustic_isolated_marker') is True and (
+                (detector >= 7 and peak >= .004
+                 and contrast >= 18 and shape >= 9)
+                or (detector == 6 and peak >= .020
+                    and contrast >= 15 and shape >= 7)))
         if global_flood or minute in flooded:
             # NEVER promote the top-N strongest speech consonants here.
             acceptable = isolated

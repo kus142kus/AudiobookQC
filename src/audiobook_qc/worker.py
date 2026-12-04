@@ -341,7 +341,7 @@ def model_worker(pid: str):
                 if not part_file.exists():
                     raise RuntimeError(f"Нет контрольных данных части {part['index']}; нужна диагностика проекта")
                 extended_file = job_dir(pid) / "reports" / "Дополнительно" / f"Часть_{part['index']:03d}.docx"
-                if not report_file.exists() or (not job.get('compact_reports') and not extended_file.exists()):
+                if not report_file.exists() or not extended_file.exists():
                     issues = read_json(part_file, {}).get("issues", [])
                     visible = rule_applied_issues(pid, issues) + _manual_for_part(
                         pid, part['start'], part['end'],
@@ -350,7 +350,7 @@ def model_worker(pid: str):
                     if not report_file.exists():
                         generate_report(report_file, job, visible, part["start"], part["end"],
                                         reviews=reviews, scope='essential')
-                    if not job.get('compact_reports') and not extended_file.exists():
+                    if not extended_file.exists():
                         generate_report(extended_file, job, visible, part["start"], part["end"],
                                         reviews=reviews, scope='full')
                 continue
@@ -526,10 +526,9 @@ def model_worker(pid: str):
                                                     part['index'] == len(job['parts']))
             generate_report(report_path, job, visible, part["start"], part["end"],
                             reviews=reviews, scope='essential')
-            if not job.get('compact_reports'):
-                generate_report(job_dir(pid) / "reports" / "Дополнительно" /
-                                f"Часть_{part['index']:03d}.docx", job, visible,
-                                part["start"], part["end"], reviews=reviews, scope='full')
+            generate_report(job_dir(pid) / "reports" / "Дополнительно" /
+                            f"Часть_{part['index']:03d}.docx", job, visible,
+                            part["start"], part["end"], reviews=reviews, scope='full')
             cursor = new_cursor
             job["cursor"] = cursor
             part["status"] = "done"
@@ -550,10 +549,9 @@ def model_worker(pid: str):
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx", job,
                         final_issues, 0, job["duration"], final=True,
                         reviews=final_reviews, scope='essential')
-        if not job.get('compact_reports'):
-            generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx", job,
-                            final_issues, 0, job["duration"], final=True,
-                            reviews=final_reviews, scope='full')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx", job,
+                        final_issues, 0, job["duration"], final=True,
+                        reviews=final_reviews, scope='full')
         job["status"] = "completed"
         job["processed_seconds"] = job["duration"]
         job["message"] = "Все части обработаны. Полный отчёт готов."
@@ -775,7 +773,7 @@ def rescan_clicks(pid: str) -> dict:
             ACTIVE.discard(pid)
 
 
-REPORT_FILTER_VERSION = 4
+REPORT_FILTER_VERSION = 5
 
 
 def ensure_report_filter_current(pid: str) -> bool:
@@ -822,16 +820,14 @@ def refresh_reports(pid: str):
         generate_report(job_dir(pid) / "reports" / f"Часть_{part['index']:03d}.docx",
                         job, visible, part["start"], part["end"],
                         reviews=reviews, scope='essential')
-        if not job.get('compact_reports'):
-            generate_report(job_dir(pid) / "reports" / "Дополнительно" /
-                            f"Часть_{part['index']:03d}.docx", job, visible,
-                            part["start"], part["end"], reviews=reviews, scope='full')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" /
+                        f"Часть_{part['index']:03d}.docx", job, visible,
+                        part["start"], part["end"], reviews=reviews, scope='full')
     if job["status"] == "completed":
         visible = all_issues(pid)
         generate_report(job_dir(pid) / "reports" / "Полный_отчёт.docx",
                         job, visible, 0, job["duration"], final=True,
                         reviews=reviews, scope='essential')
-        if not job.get('compact_reports'):
-            generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx",
-                            job, visible, 0, job["duration"], final=True,
-                            reviews=reviews, scope='full')
+        generate_report(job_dir(pid) / "reports" / "Дополнительно" / "Полный_журнал.docx",
+                        job, visible, 0, job["duration"], final=True,
+                        reviews=reviews, scope='full')

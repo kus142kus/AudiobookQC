@@ -202,6 +202,35 @@ class ClickWaveformContract(unittest.TestCase):
         found = detect_clicks_pcm(x, RATE, 0, 4)
         self.assertTrue(any(abs(x['start'] - 1.37) < .02 for x in found), found)
 
+    def test_marker_in_short_quiet_pocket_before_speech_resumes(self):
+        # A marker may be 120 ms before the next sentence: not 350ms of
+        # long bilateral silence, but still independent 100ms quiet flanks.
+        voice = np.zeros(RATE * 4, dtype=np.float32)
+        voice[round(1.37*RATE)] += .12
+        phrase = samples(seconds=.6)
+        start = round(1.52*RATE)
+        voice[start:start+len(phrase)] += phrase
+        raw = detect_clicks_pcm(voice, RATE, 0, 4)
+        match = [x for x in raw if abs(x['start']-1.37)<.02]
+        self.assertEqual(len(match),1,raw)
+        self.assertTrue(match[0]['acoustic_isolated_marker'],match[0])
+        kept,_ = select_editorial_clicks(raw,start=0,end=4)
+        self.assertTrue(any(abs(x['start']-1.37)<.02 for x in kept),kept)
+
+    def test_plosive_followed_by_continuous_voice_is_not_isolated(self):
+        voice=samples(seconds=4)
+        voice[round(1.37*RATE)] += .12
+        hits=detect_clicks_pcm(voice,RATE,0,4)
+        self.assertTrue(hits)
+        self.assertFalse(any(x.get('acoustic_isolated_marker') for x in hits))
+        # Word selection should rely on actual quiet-flank evidence in a
+        # busy (plosive flooded) recording, never just derivative loudness.
+        noisy=[dict(x,id=f'voice-{i}',start=i*.3,click_detector_version=7)
+               for i in range(100) for x in hits[:1]]
+        picked,info=select_editorial_clicks(noisy,start=0,end=60)
+        self.assertTrue(info['unreliable'])
+        self.assertEqual(picked,[])
+
     def test_overlap_chunks_do_not_duplicate_same_click(self):
         x = np.zeros(RATE * 4, dtype=np.float32)
         x[int(2 * RATE)] = .14
