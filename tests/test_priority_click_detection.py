@@ -335,6 +335,30 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                          {'marker-0','marker-1','marker-2'})
         self.assertLessEqual(len(kept),6)
 
+    def test_third_loud_mp3_marker_is_not_hidden_by_minute_cap(self):
+        # Actual codec tests show a strong 0.15 marker can arrive as
+        # strength .139, contrast 15.4, shape 15.06 after MP3 compression.
+        # It is distinguishable from plosives yet previously omitted as
+        # the third click in a crowded minute.
+        raw = [
+            {'kind':'click', 'id':f'speech-{i}', 'start':i+.12,
+             'click_detector_version':5,'acoustic_strength':.04,
+             'acoustic_contrast':8,'acoustic_shape':3}
+            for i in range(38)
+        ]
+        for number, (at,peak,contrast,shape) in enumerate((
+                (2., .1391,15.4,15.06),
+                (12.,.1371,28.1,41.75),
+                (32.,.1390,20.4,29.67))):
+            raw.append({'kind':'click','id':f'mp3-{number}',
+                        'start':at, 'click_detector_version':5,
+                        'acoustic_strength':peak,'acoustic_contrast':contrast,
+                        'acoustic_shape':shape})
+        kept, quality = select_editorial_clicks(raw, start=0,end=60)
+        self.assertTrue(quality['unreliable'])
+        self.assertTrue(all(any(x['id']==f'mp3-{i}' for x in kept)
+                            for i in range(3)),kept)
+
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
             {'id':'real', 'kind':'click', 'start':34.2,

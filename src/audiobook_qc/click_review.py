@@ -92,10 +92,15 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         for _, _, _, item in options[limit:]:
             if extra_slots <= 0:
                 break
-            if (int(item.get('click_detector_version', 0)) >= 4
-                    and float(item.get('acoustic_strength', 0)) >= .075
-                    and float(item.get('acoustic_contrast', 0)) >= 17
-                    and float(item.get('acoustic_shape', 0)) >= 12):
+            if (int(item.get('click_detector_version', 0)) >= 4 and (
+                    (float(item.get('acoustic_strength', 0)) >= .075
+                     and float(item.get('acoustic_contrast', 0)) >= 17
+                     and float(item.get('acoustic_shape', 0)) >= 12)
+                    # MP3 smears a digital pop and lowers its local contrast.
+                    # Retain loud, exceptionally sharp compressed markers.
+                    or (float(item.get('acoustic_strength', 0)) >= .12
+                        and float(item.get('acoustic_contrast', 0)) >= 14
+                        and float(item.get('acoustic_shape', 0)) >= 14))):
                 selected.append(item)
                 extra_slots -= 1
     unique = {item.get('id', id(item)): item for item in selected}
