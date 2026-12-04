@@ -56,8 +56,16 @@ function renderIssues(issues){
  $('issueContext').textContent=selected.context?'По рукописи: '+selected.context:'';
  $('markFixed').disabled=selected.review==='fixed';$('markFalse').disabled=selected.review==='false';}
 }
-async function chooseFolder(){try{const pair=await invoke('pick_folder');if(!pair)return;state.audio=pair.audio;state.text=pair.text;$('audioLabel').textContent=shortName(pair.audio);$('textLabel').textContent=shortName(pair.text)}catch(e){notify(e.message||e)}}
-async function create(){if(!state.audio||!state.text)return notify('Выбери папку с аудиозаписью и рукописью.');if(state.busy)return;state.busy=true;const btn=$('createBtn');btn.disabled=true;btn.textContent='Создаём проект…';try{const id=await invoke('new_project',state.audio,state.text,20,'','maximum');await refreshProjects();await openProject(id)}catch(e){notify('Не удалось начать проверку: '+(e.message||e))}finally{state.busy=false;btn.disabled=false;btn.innerHTML='Начать проверку <span>→</span>'}}
+function displaySelectedFiles(){for(const [id,path] of [['audioLabel',state.audio],['textLabel',state.text]]){const el=$(id);if(path){el.textContent=shortName(path);el.title=path}else{el.textContent=id==='audioLabel'?'MP3, WAV, M4A и другие форматы':'DOCX или TXT';el.title=''}}}
+async function chooseFolder(){try{const pair=await invoke('pick_folder');if(!pair)return;state.audio=pair.audio;state.text=pair.text;displaySelectedFiles()}catch(e){notify(e.message||e)}}
+async function chooseFile(category){try{
+ const path=await invoke('pick_file',category);
+ if(!path)return; // Cancel leaves the previous selection unchanged.
+ if(category==='audio')state.audio=path;
+ else if(category==='text')state.text=path;
+ displaySelectedFiles();
+}catch(e){notify(e.message||e)}}
+async function create(){if(!state.audio||!state.text)return notify('Выбери аудиозапись и рукопись — вместе или по отдельности.');if(state.busy)return;state.busy=true;const btn=$('createBtn');btn.disabled=true;btn.textContent='Создаём проект…';try{const id=await invoke('new_project',state.audio,state.text,20,'','maximum');await refreshProjects();await openProject(id)}catch(e){notify('Не удалось начать проверку: '+(e.message||e))}finally{state.busy=false;btn.disabled=false;btn.innerHTML='Начать проверку <span>→</span>'}}
 async function updateJob(operation){if(!state.id)return;try{await invoke(operation,state.id);await refreshProject()}catch(e){notify(e.message||e)}}
 async function removeProject(pid){const project=state.projects.find(p=>p.id===pid);if(!project)return;
  if(isRunning(project.status))return notify('Сначала приостановите проверку и дождитесь полной остановки.');
@@ -75,7 +83,7 @@ let tickBusy=false;
 async function tick(){if(!native()||tickBusy||state.busy)return;tickBusy=true;try{await refreshProjects();if(state.id&&state.view==='project')await refreshProject();if(state.clip){applyPlayer(await invoke('player_state'))}}finally{tickBusy=false}}
 $('newNav').addEventListener('click',()=>{state.id=null;state.selected=null;show('new')});
 $('projectList').addEventListener('click',e=>{const del=e.target.closest('[data-delete]'), open=e.target.closest('[data-id]');if(del)removeProject(del.dataset.delete);else if(open)openProject(open.dataset.id)});
-$('pickFolder').onclick=chooseFolder;$('createBtn').onclick=create;
+$('pickFolder').onclick=chooseFolder;$('pickAudio').onclick=()=>chooseFile('audio');$('pickText').onclick=()=>chooseFile('text');$('createBtn').onclick=create;
 $('finalReportBtn').onclick=()=>downloadPart(0);$('resumeBtn').onclick=()=>updateJob('resume');$('pauseBtn').onclick=()=>updateJob('pause');
 $('partsGrid').addEventListener('click',e=>{const part=e.target.closest('[data-report]');if(part)downloadPart(+part.dataset.report)});
 $('issues').addEventListener('click',e=>{const issue=e.target.closest('[data-issue]');if(issue)selectIssue(issue.dataset.issue)});

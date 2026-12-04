@@ -120,6 +120,9 @@ class ProductionBuildGuardContract(unittest.TestCase):
     def test_build_source_preflight_matches_removed_settings(self):
         source=(Path(__file__).parents[1]/'scripts'/'preflight_source.py').read_text(encoding='utf-8')
         self.assertIn("'pickFolder'",source)
+        self.assertIn("'pickAudio'",source)
+        self.assertIn("'pickText'",source)
+        self.assertIn("'pick_file'",source)
         self.assertIn("'finalReportBtn'",source)
         self.assertNotIn("'newView','glossary'",source)
         workflow=(Path(__file__).parents[1]/'.github'/'workflows'/'fast-quality-check.yml').read_text(encoding='utf-8')
@@ -132,10 +135,17 @@ class SimpleInterfaceContract(unittest.TestCase):
         js=(Path(__file__).parents[1]/'web'/'app.js').read_text(encoding='utf-8')
         for removed in ('rescanClicksBtn','rebuildReportsBtn','showAll',
                         'missingToggle','rememberVariant','clearVariants',
-                        'verificationMode','glossary','pickAudio','pickText'):
+                        'verificationMode','glossary'):
             self.assertNotIn(removed,html)
             self.assertNotIn(removed,js)
-        self.assertIn('id="pickFolder"',html)
+        for control in ('pickFolder','pickAudio','pickText'):
+            self.assertIn(f'id="{control}"',html)
+        self.assertIn("invoke('pick_file',category)",js)
+        self.assertIn("if(!path)return",js)
+        self.assertIn("state.audio=path",js)
+        self.assertIn("state.text=path",js)
+        self.assertIn("state.audio=pair.audio",js)
+        self.assertIn("state.text=pair.text",js)
         self.assertIn('id="createBtn"',html)
         self.assertIn("20,'','maximum'",js)
 

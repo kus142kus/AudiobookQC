@@ -16,12 +16,12 @@
     <header class="topbar"><div><span class="top-meta">КОРРЕКТОР АУДИОКНИГ</span></div><div class="offline-badge"><span class="dot green"></span> Без интернета и облака</div></header>
     <section id="newView" class="content">
       <div class="eyebrow">НОВЫЙ ПРОЕКТ</div><h1>Проверка озвучки</h1>
-      <p class="lead">Выберите папку с рукописью и аудиозаписью. Программа проверит существенные ошибки чтения и подозрительные звуковые дефекты, затем подготовит короткий Word с таймкодами. Обычные звуки речи не должны превращаться в сотни замечаний.</p>
+      <p class="lead">Выбери папку с двумя файлами либо укажи аудиозапись и рукопись по отдельности — они могут находиться в разных папках. Программа подготовит короткий Word с важными замечаниями и таймкодами.</p>
       <div class="card upload-card">
         <h2>Исходные материалы</h2><p class="muted small">Файлы не отправляются в интернет</p>
-        <div class="folder-choice"><button id="pickFolder" class="btn primary" type="button">📁 Выбрать папку с двумя файлами</button><span class="muted small">Программа сама найдёт аудио и рукопись, если каждого файла по одному.</span></div>
-        <div class="file-field"><div class="file-icon">♫</div><div class="file-text"><b>Аудиозапись</b><span id="audioLabel">MP3, WAV, M4A и другие форматы</span></div></div>
-        <div class="file-field"><div class="file-icon doc">▤</div><div class="file-text"><b>Рукопись</b><span id="textLabel">DOCX или TXT</span></div></div>
+        <div class="folder-choice"><button id="pickFolder" class="btn primary" type="button">📁 Выбрать папку с двумя файлами</button><span class="muted small">Или выбери каждый файл отдельно ниже. Если в папке больше двух файлов, используй отдельные кнопки.</span></div>
+        <div class="file-field"><div class="file-icon">♫</div><div class="file-text"><b>Аудиозапись</b><span id="audioLabel" title="">MP3, WAV, M4A и другие форматы</span></div><button id="pickAudio" class="btn secondary" type="button">Выбрать аудио</button></div>
+        <div class="file-field"><div class="file-icon doc">▤</div><div class="file-text"><b>Рукопись</b><span id="textLabel" title="">DOCX или TXT</span></div><button id="pickText" class="btn secondary" type="button">Выбрать текст</button></div>
         <div class="form-footer"><p class="muted small">Максимальная проверка двумя независимыми речевыми моделями и отдельная акустическая диагностика. Word по каждой 20-минутной части.</p><button id="createBtn" class="btn primary large">Начать проверку <span>→</span></button></div>
       </div>
     </section>

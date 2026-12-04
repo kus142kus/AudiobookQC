@@ -43,3 +43,35 @@ class FatherTwoRealFilesTests(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+
+class ExplicitFileDialogContract(unittest.TestCase):
+    def test_select_audio_and_text_from_different_directories(self):
+        # The Python bridge was already capable of separate file selection.
+        # Smoke it with the platform dialog mocked: no Mac is needed here.
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from audiobook_qc.desktop_web import Bridge
+        import webview
+        bridge=Bridge.__new__(Bridge)
+        bridge.window=Mock()
+        paths=['/media/voice.mp3','/manuscripts/book.docx']
+        bridge.window.create_file_dialog.side_effect=[[paths[0]],[paths[1]]]
+        self.assertEqual(bridge.pick_file('audio'),paths[0])
+        self.assertEqual(bridge.pick_file('text'),paths[1])
+        self.assertEqual(bridge.window.create_file_dialog.call_count,2)
+        for args,kwargs in bridge.window.create_file_dialog.call_args_list:
+            self.assertEqual(args[0],webview.OPEN_DIALOG)
+            self.assertFalse(kwargs['allow_multiple'])
+
+    def test_cancel_does_not_replace_selected_path(self):
+        from unittest.mock import Mock
+        from audiobook_qc.desktop_web import Bridge
+        bridge=Bridge.__new__(Bridge)
+        bridge.window=Mock()
+        bridge.window.create_file_dialog.return_value=[]
+        self.assertEqual(bridge.pick_file('audio'),'')
+        self.assertEqual(bridge.pick_file('text'),'')
+        with self.assertRaisesRegex(ValueError,'Неизвестный тип'):
+            bridge.pick_file('other')

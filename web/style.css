@@ -25,3 +25,7 @@
 .form-footer{flex-wrap:wrap}
 .form-footer>div{min-width:0}
 #verificationMode{max-width:100%}
+
+/* Keep both explicit file selectors visible at narrow AnyDesk/Mac window widths. */
+.file-field>.btn{flex-shrink:0}
+@media (max-width:620px){.file-field{flex-wrap:wrap}.file-field>.btn{margin-left:58px}.folder-choice .small{min-width:0}}
