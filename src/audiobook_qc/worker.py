@@ -15,7 +15,7 @@ import traceback
 
 from .analysis import (compare, tokenize, detect_unscripted_profanity,
                        attach_sentence_context, effective_severity)
-from .acoustics import inspect_wav
+from .acoustics import inspect_wav, CLICK_DETECTOR_VERSION
 from .report import generate_report
 from .book_rules import apply_book_rules, pair_key
 
@@ -414,13 +414,13 @@ def model_worker(pid: str):
                                                                        words, glossary, manuscript=raw_manuscript))
                             acoustic.extend(intonation_candidates(temp_file, decode_start, pos, finish, words, raw_manuscript))
                     chunk_data = {"start":pos,"end":finish,"words":words, "acoustic":acoustic,
-                                  "click_detector_version":3 if quality_on else 1}
+                                  "click_detector_version":CLICK_DETECTOR_VERSION if quality_on else 1}
                     write_json(chunk_path, chunk_data)
                 # A partially completed project may have cached the OLD
                 # threshold-only click results. Refresh ONLY clicks from
                 # original audio without re-running Whisper/GigaAM.
                 if (quality_on and audio.is_file()
-                        and chunk_data.get("click_detector_version") != 3):
+                        and chunk_data.get("click_detector_version") != CLICK_DETECTOR_VERSION):
                     with tempfile.TemporaryDirectory(prefix="aqc-click-") as temp:
                         quality_file = Path(temp) / "acoustic-48k.wav"
                         decode_start = max(0, pos - OVERLAP_SECONDS)
@@ -432,7 +432,7 @@ def model_worker(pid: str):
                     chunk_data["acoustic"] = [
                         x for x in chunk_data.get("acoustic", [])
                         if x.get("kind") != "click"] + new_clicks
-                    chunk_data["click_detector_version"] = 3
+                    chunk_data["click_detector_version"] = CLICK_DETECTOR_VERSION
                     write_json(chunk_path, chunk_data)
                 part_words.extend(chunk_data["words"])
                 part_acoustic.extend(chunk_data.get("acoustic", []))
@@ -721,7 +721,7 @@ def rescan_clicks(pid: str) -> dict:
                     cached['acoustic'] = [
                         x for x in cached['acoustic'] if x.get('kind') != 'click'
                     ] + chunk_clicks
-                    cached['click_detector_version'] = 3
+                    cached['click_detector_version'] = CLICK_DETECTOR_VERSION
                     write_json(chunk_file, cached)
                 cursor = finish
                 idx += 1
@@ -750,10 +750,16 @@ def rescan_clicks(pid: str) -> dict:
             write_json(part_file, data)
             part['issue_count'] = len(issues)
             discovered += len(new_clicks)
-        job['click_detector_version'] = 3
+        job['click_detector_version'] = CLICK_DETECTOR_VERSION
         job['click_rescan_status'] = 'done'
         job['click_candidate_count'] = discovered
-        job['message'] = f'Повторный поиск щелчков завершён: {discovered} кандидатов. Открой Word и прослушай.'
+        from .click_review import select_editorial_clicks
+        visible, quality = select_editorial_clicks(all_issues(pid))
+        job['message'] = (
+            f'Акустическая проверка завершена. Отобрано для прослушивания: '
+            f'{len(visible)}; необработанных сигналов: {discovered}.'
+            + (' Слишком много речевых импульсов — они не выданы за щелчки.'
+               if quality['unreliable'] else ''))
         save_job(job)
         refresh_reports(pid)
         return {'click_candidates': discovered, 'message': job['message']}
