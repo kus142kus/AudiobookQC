@@ -25,9 +25,9 @@ class BuildReleaseEnvironmentTests(unittest.TestCase):
         before_release_job, release_job = WORKFLOW.split('\n  release:\n',1)
         prepare = before_release_job.split('      - name: Prepare Windows model ZIP and application core automatically',1)[1]
         prepare = prepare.split('      - name:',1)[0]
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.10",prepare)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.11",prepare)
         self.assertIn("run: python scripts/build_installer.py --prepare",prepare)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.10",release_job)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.11",release_job)
 
     def test_source_default_still_passes_offline_release_contract(self):
         from scripts.verify_release_contract import check
