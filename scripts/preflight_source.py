@@ -14,15 +14,19 @@ from audiobook_qc.acoustics import inspect_wav
 from audiobook_qc.evaluation import score_findings
 from audiobook_qc.report import generate_report
 
-for name in ('get_projects','get_project','pick_file','new_project','resume','pause','delete',
-             'review','open_reports','save_report','load_clip','toggle_play','seek','set_speed','shutdown'):
+for name in ('get_projects','get_project','pick_folder','new_project','resume','pause','delete',
+             'review','save_report','load_clip','toggle_play','seek','set_speed','shutdown'):
     assert callable(getattr(Bridge,name,None)),name
 for name in ('load_job','save_job','model_worker','cut_audio','all_issues','refresh_reports'):
     assert callable(getattr(worker,name,None)),name
 for name in ('get_project','delete_saved_project'):
     assert callable(getattr(Bridge(), 'delete' if name=='delete_saved_project' else name)),name
 html=bundled_html()
-for id in ('projectView','newView','glossary','issues','partsGrid','timeline','createBtn'):
-    assert f'id="{id}"' in html,id
+for id in ('projectView','newView','pickFolder','issues','partsGrid',
+           'timeline','createBtn','finalReportBtn','resumeBtn','pauseBtn'):
+    assert f'id="{id}"' in html, id
+for removed in ('glossary', 'rescanClicksBtn', 'rebuildReportsBtn',
+                'showAll', 'verificationMode', 'missingToggle'):
+    assert f'id="{removed}"' not in html, removed
 assert 'http://127.0.0.1' not in html
 print('AUDIOBOOK_QC_SOURCE_API_CONTRACT_OK',flush=True)
