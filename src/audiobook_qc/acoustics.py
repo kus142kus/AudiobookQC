@@ -10,7 +10,7 @@ import hashlib
 import wave
 from pathlib import Path
 
-CLICK_DETECTOR_VERSION = 4
+CLICK_DETECTOR_VERSION = 5
 
 
 def _issue(kind: str, start: float, end: float, reason: str,
@@ -97,8 +97,6 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
         # can contain intense derivatives for 40-100 ms. That sustained
         # acoustic pattern is NOT a single click, regardless of amplitude.
         span = (int(group[-1]) - int(group[0]) + 1) * size / sr
-        if span > .045:
-            continue
         neighborhood = peak[max(0, idx-8):min(count, idx+9)]
         # Strong spikes should be sparse in +/- 20 ms; repeated peaks every
         # glottal period or a sustained "т/п/к" consonant are less impulsive.
@@ -106,6 +104,15 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
         baseline = float(np.median(neighborhood))
         shape = float(peak[idx] / max(.00015, baseline))
         if occupancy > 7 or shape < 2.8:
+            continue
+        # In real narration a genuine one-sample marker click can overlap
+        # consonant transients in a wider 50-100ms GROUP. Rejecting the
+        # entire group by span silently loses the strongest pop. Retain the
+        # uniquely sharp CENTER only if it has independent evidence of a
+        # short isolated impulse; broad/noisy bursts still fail this gate.
+        if (span > .045 and not
+                (peak[idx] >= .008 and contrast[idx] >= 12
+                 and shape >= 7 and occupancy <= 3)):
             continue
         # Sample-accurate peak, not the beginning of a 2.5 ms frame:
         # important for a click exactly at the boundary between two parts.

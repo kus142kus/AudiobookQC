@@ -773,7 +773,7 @@ def rescan_clicks(pid: str) -> dict:
             ACTIVE.discard(pid)
 
 
-REPORT_FILTER_VERSION = 2
+REPORT_FILTER_VERSION = 3
 
 
 def ensure_report_filter_current(pid: str) -> bool:

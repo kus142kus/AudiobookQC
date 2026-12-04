@@ -12,6 +12,7 @@ import math
 MAX_RAW_CLICKS_PER_MINUTE = 24
 MAX_ORDINARY_CLICKS_PER_MINUTE = 6
 MAX_FLOODED_CLICKS_PER_MINUTE = 2
+MAX_EXCEPTIONAL_CLICKS_PER_MINUTE = 6
 
 
 def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
@@ -83,6 +84,20 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         limit = options[0][2]
         options.sort(key=lambda t: (-t[0], t[1]))
         selected.extend(v[3] for v in options[:limit])
+        # Do not silently drop a third or fourth unmistakably sharp edit
+        # marker merely because the same minute contains many plosive
+        # consonants. Keep a second, much stricter evidence tier with its
+        # own bounded cap, so normal speech cannot restore 3,103 pages.
+        extra_slots = max(0, MAX_EXCEPTIONAL_CLICKS_PER_MINUTE - limit)
+        for _, _, _, item in options[limit:]:
+            if extra_slots <= 0:
+                break
+            if (int(item.get('click_detector_version', 0)) >= 4
+                    and float(item.get('acoustic_strength', 0)) >= .075
+                    and float(item.get('acoustic_contrast', 0)) >= 17
+                    and float(item.get('acoustic_shape', 0)) >= 12):
+                selected.append(item)
+                extra_slots -= 1
     unique = {item.get('id', id(item)): item for item in selected}
     selected = sorted(unique.values(), key=lambda x: float(x['start']))
     return selected, {

@@ -192,6 +192,16 @@ class ClickWaveformContract(unittest.TestCase):
         burst[RATE:RATE+n] = rng.normal(0, .1, n) * envelope
         self.assertFalse(detect_clicks_pcm(burst, RATE, 0, 4))
 
+    def test_real_click_is_not_lost_inside_wide_speech_transient_group(self):
+        # Real narration around a marker can have weaker consonant bursts
+        # 30ms before and after the edit click. The older 45ms group-span
+        # rejection hid the real click rather than inspecting its shape.
+        x = samples(seconds=4)
+        for t, amplitude in ((1.34, .025), (1.37, .15), (1.40, .025)):
+            x[round(t * RATE)] += amplitude
+        found = detect_clicks_pcm(x, RATE, 0, 4)
+        self.assertTrue(any(abs(x['start'] - 1.37) < .02 for x in found), found)
+
     def test_overlap_chunks_do_not_duplicate_same_click(self):
         x = np.zeros(RATE * 4, dtype=np.float32)
         x[int(2 * RATE)] = .14
@@ -305,6 +315,26 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         },start=0,end=1200)
         self.assertEqual([x['id'] for x in allowed],['noise-4'])
 
+    def test_three_distinct_markers_survive_flooded_speech_minute(self):
+        # A hard limit of 2 clicks/minute loses true narrator edit markers.
+        # Extra candidates require MUCH stronger physical evidence.
+        raw = [
+            {'kind':'click', 'id':f'speech-{i}', 'start':i+0.12,
+             'click_detector_version':5,'acoustic_strength':.04,
+             'acoustic_contrast':8,'acoustic_shape':3}
+            for i in range(38)
+        ]
+        for number, t in enumerate((2.0,12.0,32.0)):
+            raw.append({'kind':'click','id':f'marker-{number}','start':t,
+                        'click_detector_version':5,
+                        'acoustic_strength':.16,
+                        'acoustic_contrast':34,'acoustic_shape':28})
+        kept, quality = select_editorial_clicks(raw, start=0,end=60)
+        self.assertTrue(quality['unreliable'])
+        self.assertEqual({x['id'] for x in kept},
+                         {'marker-0','marker-1','marker-2'})
+        self.assertLessEqual(len(kept),6)
+
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
             {'id':'real', 'kind':'click', 'start':34.2,
@@ -392,7 +422,7 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                 self.assertLess(sum(len(t.rows) for t in out.tables),14)
                 self.assertEqual(len(worker.all_issues(pid)),251)
                 self.assertEqual(
-                    worker.load_job(pid)['report_filter_version'],2)
+                    worker.load_job(pid)['report_filter_version'],3)
                 self.assertFalse(worker.ensure_report_filter_current(pid))
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):
