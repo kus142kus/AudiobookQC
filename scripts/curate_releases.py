@@ -31,7 +31,7 @@ def _installer_release_tag() -> str:
                 for target in node.targets)
     ]
     if (len(values) != 1 or not isinstance(values[0], str)
-            or not re.fullmatch(r"v2\\.0\\.0-beta\\.[1-9][0-9]*", values[0])):
+            or not re.fullmatch(r"v2\.0\.0-beta\.[1-9][0-9]*", values[0])):
         raise RuntimeError("Curation requires exactly one numeric installer RELEASE_TAG")
     return values[0]
 
