@@ -773,6 +773,31 @@ def rescan_clicks(pid: str) -> dict:
             ACTIVE.discard(pid)
 
 
+REPORT_FILTER_VERSION = 2
+
+
+def ensure_report_filter_current(pid: str) -> bool:
+    """Upgrade older exported Word files when a completed project is opened.
+
+    An old Beta 7 report may already exist on disk with thousands of
+    unverified acoustic transients. Rebuild the saved reports from project
+    JSON with the NEW editorial filter, WITHOUT redoing ASR or touching
+    original private audio. This runs on the user's existing download/open
+    action only once. Atomic report writes prevent partial DOCX files.
+    """
+    with STATE_LOCK:
+        job = load_job(pid)
+        if int(job.get('report_filter_version', 0)) >= REPORT_FILTER_VERSION:
+            return False
+        if job.get('status') != 'completed':
+            return False
+        refresh_reports(pid)
+        job = load_job(pid)
+        job['report_filter_version'] = REPORT_FILTER_VERSION
+        save_job(job)
+        return True
+
+
 def refresh_reports(pid: str):
     job = load_job(pid)
     reviews = read_json(job_dir(pid) / "reviews.json", {})
