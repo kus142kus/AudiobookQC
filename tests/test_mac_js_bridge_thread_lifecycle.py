@@ -37,7 +37,9 @@ class MacJSBridgeShutdownTests(unittest.TestCase):
             _bound_mac_js_bridge_thread_lifecycle()
             self.assertIs(cls, util.Thread)
 
-    def test_windows_keeps_upstream_default(self):
+    def test_windows_only_js_result_threads_become_daemon(self):
+        # The REAL Windows Qt/WebEngine smoke hung on Thread-4 (_call)
+        # after closing. The same targeted policy is needed on win32.
         util = types.ModuleType("webview.util")
         util.Thread = threading.Thread
         webview = types.ModuleType("webview")
@@ -45,7 +47,16 @@ class MacJSBridgeShutdownTests(unittest.TestCase):
         with (patch.dict(sys.modules, {"webview": webview, "webview.util": util}),
               patch("audiobook_qc.desktop_web.sys.platform", "win32")):
             _bound_mac_js_bridge_thread_lifecycle()
-            self.assertIs(util.Thread, threading.Thread)
+            def _call():
+                pass
+            def generate_js_object():
+                pass
+            self.assertTrue(util.Thread(target=_call).daemon)
+            self.assertFalse(util.Thread(target=generate_js_object).daemon)
+            self.assertFalse(threading.Thread(target=_call).daemon)
+            cls = util.Thread
+            _bound_mac_js_bridge_thread_lifecycle()
+            self.assertIs(cls, util.Thread)
 
 
 if __name__ == "__main__":
