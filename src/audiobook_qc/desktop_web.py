@@ -136,6 +136,12 @@ class Bridge:
         important_click_ids = {item.get('id') for item in important_clicks}
         filtered = []
         for issue in issues:
+            # Even 'Show uncertain' is for useful reading hypotheses, NOT
+            # 3,103 unsupported speech transients. Raw acoustic evidence
+            # remains in saved project JSON rather than swamping the GUI.
+            if (issue.get('kind') == 'click'
+                    and issue.get('id') not in important_click_ids):
+                continue
             if not uncertain:
                 if reviews.get(issue.get('id')) == 'false':
                     continue
@@ -144,8 +150,6 @@ class Bridge:
                 if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
                     continue
                 if issue.get('kind') == 'click':
-                    if issue.get('id') not in important_click_ids:
-                        continue
                     filtered.append({
                         "id": issue["id"], "start": issue.get("start", 0.0),
                         "end": issue.get("end", 0.0),
