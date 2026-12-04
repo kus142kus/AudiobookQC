@@ -30,6 +30,35 @@ class SoundSelectionTests(unittest.TestCase):
         chosen=select_actionable_sounds(i,start=0,end=300)
         self.assertEqual([(x['kind'],x['start']) for x in chosen],[('hum',12.0)])
 
+    def test_compact_word_removes_model_debug_dashboard_but_keeps_warnings(self):
+        issues=[
+            {'id':f'v7-{n}', 'kind':'click','start':n*.2,'end':n*.2+.1,
+             'click_detector_version':7, 'acoustic_contrast':20.,
+             'acoustic_strength':.12,'acoustic_shape':13.,
+             'acoustic_isolated_marker':False}
+            for n in range(250)
+        ]
+        issues.append(dict(event('replacement',34),severity='high',
+                           expected='вошёл',spoken='вышел',
+                           rechecked=True,dual_checked=True,dual_confirmed=True))
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'compact.docx'
+            generate_report(out,{
+                'audio_name':'voice.wav','text_name':'book.docx',
+                'compact_reports':True,'report_policy':'dual-gigaam',
+                'verification_mode':'maximum','duration':150
+            },issues,0,150,scope='essential')
+            doc=Document(out)
+            prose=' '.join(p.text for p in doc.paragraphs)
+            table_text=' '.join(c.text for t in doc.tables
+                           for row in t.rows for c in row.cells)
+            self.assertIn('вошёл',table_text)
+            self.assertNotIn('Возможный щелчок',table_text)
+            self.assertIn('Поиск монтажных щелчков',prose)
+            self.assertNotIn('Машинных гипотез',prose)
+            self.assertNotIn('Независимая сверка: ',prose)
+            self.assertNotIn('250 коротких импульсов',prose)
+
     def test_main_word_includes_strong_noise_and_reading_but_not_weak_events(self):
         issues=[event('sound_event',10,score=.7,subtype='knock'),
                 event('sound_event',25,score=.98,subtype='knock'),
