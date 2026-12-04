@@ -30,6 +30,42 @@ class SoundSelectionTests(unittest.TestCase):
         chosen=select_actionable_sounds(i,start=0,end=300)
         self.assertEqual([(x['kind'],x['start']) for x in chosen],[('hum',12.0)])
 
+    def test_compact_word_is_single_timeline_without_duplicate_findings(self):
+        issues=[
+            dict(event('replacement',100),severity='high',
+                 expected='не пришёл',spoken='пришёл',
+                 rechecked=True,dual_checked=True,dual_confirmed=True),
+            dict(event('click',150),click_detector_version=8,
+                 acoustic_strength=.05,acoustic_contrast=28,
+                 acoustic_shape=22,acoustic_isolated_marker=True),
+            dict(event('sound_event',170),score=.97,subtype='knock'),
+            dict(event('omission',12),severity='review',
+                 expected='не вернулся',spoken='—',
+                 boundary_candidate=True),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'ordered.docx'
+            generate_report(out,{
+                'audio_name':'voice.wav','text_name':'book.docx',
+                'compact_reports':True,
+                'report_policy':'dual-gigaam','verification_mode':'maximum',
+                'duration':200
+            },issues,0,200,scope='essential')
+            doc=Document(out)
+            cells=[r.cells for t in doc.tables[1:] for r in t.rows[1:]]
+            self.assertEqual(len(cells),4, [r[0].text for r in cells])
+            stamps=[r[0].text for r in cells]
+            self.assertEqual(stamps,[
+                '01 / 00:00:12','02 / 00:01:40',
+                '03 / 00:02:30.00','04 / 00:02:50'])
+            self.assertEqual(cells[1][1].text,'не пришёл')
+            self.assertEqual(cells[1][2].text,'пришёл')
+            self.assertIn('не подтверждено',cells[0][3].text)
+            self.assertIn('Возможный щелчок',cells[2][2].text)
+            prose=' '.join(p.text for p in doc.paragraphs)
+            self.assertNotIn('Кандидаты: замены, пропуски',prose)
+            self.assertNotIn('Дополнительно',prose)
+
     def test_compact_word_removes_model_debug_dashboard_but_keeps_warnings(self):
         issues=[
             {'id':f'v7-{n}', 'kind':'click','start':n*.2,'end':n*.2+.1,

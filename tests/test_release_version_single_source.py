@@ -17,7 +17,7 @@ class ReleaseContractSingleSourceTests(unittest.TestCase):
         self.assertIn('tag_name: ${{ steps.release_version.outputs.tag }}',text)
         self.assertNotIn('tag_name: v0.9.1-beta.1',text)
         self.assertNotIn('tag_name: v1.0.0-rc.1',text)
-        self.assertEqual(release_check.check(), 'v2.0.0-beta.10')
+        self.assertEqual(release_check.check(), 'v2.0.0-beta.11')
 
     def _fixture(self, temp_dir):
         root=Path(temp_dir)
@@ -42,8 +42,8 @@ class ReleaseContractSingleSourceTests(unittest.TestCase):
             root=self._fixture(td)
             installer=root/'scripts/build_installer.py'
             installer.write_text(installer.read_text('utf-8').replace(
-                "RELEASE_TAG = 'v2.0.0-beta.10'", "RELEASE_TAG = 'v2.0.0-beta.11'"),encoding='utf-8')
-            self.assertEqual(release_check.check(root), 'v2.0.0-beta.11')
+                "RELEASE_TAG = 'v2.0.0-beta.11'", "RELEASE_TAG = 'v2.0.0-beta.12'"),encoding='utf-8')
+            self.assertEqual(release_check.check(root), 'v2.0.0-beta.12')
 
     def test_version_step_must_be_present_and_uncoupled_from_old_tag(self):
         with tempfile.TemporaryDirectory() as td:
@@ -63,7 +63,7 @@ class ReleaseContractSingleSourceTests(unittest.TestCase):
             result=subprocess.run([sys.executable,str(ROOT/'scripts/verify_release_contract.py'),
                                    '--github-output'],capture_output=True,text=True,env=env)
             self.assertEqual(result.returncode,0,result.stdout+'\n'+result.stderr)
-            self.assertEqual(output.read_text(encoding='utf-8'),'tag=v2.0.0-beta.10\n')
+            self.assertEqual(output.read_text(encoding='utf-8'),'tag=v2.0.0-beta.11\n')
 
     def test_preflight_occurs_before_installation_and_model_download(self):
         text=(ROOT/'.github/workflows/build.yml').read_text('utf-8')
