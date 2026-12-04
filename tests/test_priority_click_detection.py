@@ -319,6 +319,39 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         self.assertEqual(info['suppressed'],1)
         self.assertFalse(info['unreliable'])
 
+    def test_quiet_narrator_marker_reaches_word_and_gui_filter(self):
+        # The detector already catches -20 dB clicks. Its selection stage
+        # must not suppress them just because their ABSOLUTE level is low.
+        quiet = samples(seconds=4) * .1
+        quiet[round(1.37 * RATE)] += .0035
+        raw = detect_clicks_pcm(quiet, RATE, 0, 4)
+        self.assertEqual(len(raw), 1, raw)
+        kept, quality = select_editorial_clicks(raw, start=0, end=4)
+        self.assertEqual(len(kept), 1, (raw, quality))
+        self.assertAlmostEqual(kept[0]['start'], 1.37, delta=.015)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)/'quiet-marker.docx'
+            generate_report(out, {
+                'audio_name':'quiet.wav', 'text_name':'book.docx',
+                'report_policy':'dual-gigaam'
+            },raw,0,4,scope='essential')
+            body=' '.join(c.text for t in Document(out).tables
+                          for row in t.rows for c in row.cells)
+            self.assertIn('Возможный щелчок',body)
+            self.assertIn('00:00:01.37',body)
+
+    def test_quiet_routine_noise_is_not_promoted_by_a_new_low_floor(self):
+        events = [
+            {'id':'quiet-marker','kind':'click','start':3.3,
+             'click_detector_version':4,'acoustic_strength':.007,
+             'acoustic_contrast':18,'acoustic_shape':15},
+            {'id':'ordinary-noise','kind':'click','start':4.3,
+             'click_detector_version':4,'acoustic_strength':.007,
+             'acoustic_contrast':8,'acoustic_shape':3},
+        ]
+        kept, _ = select_editorial_clicks(events)
+        self.assertEqual([x['id'] for x in kept], ['quiet-marker'])
+
     def test_existing_completed_project_exports_are_rebuilt_once_from_saved_json(self):
         # Father's 346-page Beta7 DOCX must NOT remain the default Word
         # after upgrading. No MP3, Whisper, ASR or manual patch is needed.

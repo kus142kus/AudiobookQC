@@ -53,13 +53,23 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         # The old detector could report one ordinary speech consonant every
         # quarter second. No v3 intensity alone is reliable in a flooded
         # minute. A v4 event must have independent impulse-shape evidence.
+        # A marker click in a quiet recording may be only 0.007 in
+        # derivative strength at -20 dB gain. High LOCAL contrast and
+        # impulse sparsity are stronger evidence than a universal loudness
+        # floor. Otherwise the detector finds the pop but both Word and GUI
+        # silently discard it. Keep strict shape and density protection.
+        quiet_distinct = (detector >= 4 and peak >= .0025
+                          and contrast >= 15 and shape >= 7)
         if minute in flooded:
-            acceptable = (detector >= 4 and peak >= .035
-                          and contrast >= 12 and shape >= 4.5)
+            acceptable = ((detector >= 4 and peak >= .035
+                           and contrast >= 12 and shape >= 4.5)
+                          or (quiet_distinct and contrast >= 18
+                              and shape >= 12))
             limit = MAX_FLOODED_CLICKS_PER_MINUTE
         else:
             acceptable = ((detector >= 4 and peak >= .012
                            and contrast >= 7 and shape >= 2.8)
+                          or quiet_distinct
                           or (detector == 3 and peak >= .035
                               and contrast >= 11))
             limit = MAX_ORDINARY_CLICKS_PER_MINUTE
