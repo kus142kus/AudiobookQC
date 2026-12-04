@@ -100,6 +100,33 @@ class ReleaseCurationTests(unittest.TestCase):
         self.assertEqual(len([x for x in api.calls if x[0] == "DELETE"
                               and x[1].startswith("releases/")]), 5)
 
+    def test_curation_always_follows_installer_version_not_old_beta4(self):
+        # Actual previous public Beta 7 passed native Mac/Windows packaging,
+        # but maintenance mistakenly still demanded a Beta 4 release.
+        root = Path(__file__).resolve().parents[1]
+        installer = (root / "scripts/build_installer.py").read_text("utf-8")
+        workflow = (root / ".github/workflows/curate-releases.yml").read_text("utf-8")
+        self.assertIn(f"RELEASE_TAG = '{curate.TAG}'", installer)
+        self.assertIn(f"Beta {curate.BETA_NUMBER}", curate.TITLE)
+        self.assertIn(f"Beta {curate.BETA_NUMBER}", curate.NOTES)
+        self.assertIn("from scripts.curate_releases import TAG", workflow)
+        self.assertIn("release=get(f'releases/tags/{TAG}')", workflow)
+        self.assertIn("release.get('tag_name')==TAG", workflow)
+        self.assertNotIn("AQC_CURATE_VERIFIED_BETA_4", workflow)
+        self.assertNotIn("COMPLETE_ALL_OS_BETA_4_READY", workflow)
+        self.assertNotIn("Beta 4 release is not ready", (root / 'scripts/curate_releases.py').read_text('utf-8'))
+
+    def test_live_beta7_validates_and_historic_newer_releases_are_preserved(self):
+        api = DummyAPI()
+        api.old.extend([sample_release(13,'v2.0.0-beta.4'),
+                        sample_release(14,'v2.0.0-beta.5')])
+        with patch.object(curate, "gh_api", side_effect=api):
+            candidates=curate.curate("kus142kus/AudiobookQC", SHA)
+        self.assertNotIn("v2.0.0-beta.4", candidates)
+        self.assertNotIn("v2.0.0-beta.5", candidates)
+        self.assertNotIn(curate.TAG, candidates)
+        self.assertTrue(all(call[0]=='GET' for call in api.calls))
+
     def test_source_pins_short_version_consistently(self):
         root = Path(__file__).resolve().parents[1]
         installer = (root / "scripts/build_installer.py").read_text("utf-8")

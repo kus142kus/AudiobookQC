@@ -7,13 +7,38 @@ assets. Run locally without --apply for a read-only preview.
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 
-TAG = "v2.0.0-beta.4"
-TITLE = "AudiobookQC 2.0 Beta 4 — Mac (M1–M4) и Windows x64"
+
+def _installer_release_tag() -> str:
+    """Read the exact tag used by the installer, without importing its build code.
+
+    Curation must never pin an old version (as happened with Beta 4 after
+    Beta 7 shipped). A malformed or ambiguous source version fails CLOSED.
+    """
+    filename = Path(__file__).with_name("build_installer.py")
+    tree = ast.parse(filename.read_text(encoding="utf-8"), filename=str(filename))
+    values = [
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "RELEASE_TAG"
+                for target in node.targets)
+    ]
+    if (len(values) != 1 or not isinstance(values[0], str)
+            or not re.fullmatch(r"v2\.0\.0-beta\.[1-9][0-9]*", values[0])):
+        raise RuntimeError("Curation requires exactly one numeric installer RELEASE_TAG")
+    return values[0]
+
+
+TAG = _installer_release_tag()
+BETA_NUMBER = TAG.rsplit(".", 1)[-1]
+TITLE = f"AudiobookQC 2.0 Beta {BETA_NUMBER} — Mac (M1–M4) и Windows x64"
 REQUIRED = (
     "AQC-Setup.exe", "AQC-Setup.exe.sha256",
     "AQC-Model.zip", "AQC-Model.zip.sha256",
@@ -26,7 +51,7 @@ OBSOLETE = re.compile(
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v2\.0\.0-beta\.(?:1|2|3|[0-9a-f]{40}))$"
 )
-NOTES = """# AudiobookQC 2.0 Beta 4 — проверка озвучки аудиокниг
+NOTES = f"""# AudiobookQC 2.0 Beta {BETA_NUMBER} — проверка озвучки аудиокниг
 
 Бесплатная локальная предварительная версия. Сравнивает аудио с рукописью,
 выделяет значимые оговорки и пропуски и создаёт отчёт Word с таймкодами.
@@ -71,7 +96,7 @@ def validate_live_release(release: dict, sha: str) -> None:
             release.get("prerelease") is not True or
             release.get("draft") is not False or
             not release.get("published_at")):
-        raise RuntimeError("The exact current tested public Beta 4 release is not ready")
+        raise RuntimeError(f"The exact current tested public {TAG} release is not ready")
     assets = release.get("assets", [])
     names = [a.get("name") for a in assets]
     if len(names) != len(set(names)):
@@ -145,7 +170,7 @@ def curate(repo: str, sha: str, apply: bool = False) -> list[str]:
         gh_api(repo, f"releases/{item['id']}", method="DELETE")
         # Remove dangling 40-character tags so GitHub Tags are uncluttered.
         # Old installs pinned to the deleted version are intentionally no
-        # longer supported; the newly verified Beta 4 is the replacement.
+        # longer supported; the newly verified released version is the replacement.
         gh_api(repo, f"git/refs/tags/{item['tag_name']}", method="DELETE")
         print("DELETED_OBSOLETE", item["tag_name"], flush=True)
     final = gh_api(repo, "releases?per_page=100")
