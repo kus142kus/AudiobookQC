@@ -80,6 +80,16 @@ class SoundSelectionTests(unittest.TestCase):
             self.assertEqual(cells.count('Возможный посторонний звук'),1)
 
 
+class ProductionBuildGuardContract(unittest.TestCase):
+    def test_build_source_preflight_matches_removed_settings(self):
+        source=(Path(__file__).parents[1]/'scripts'/'preflight_source.py').read_text(encoding='utf-8')
+        self.assertIn("'pickFolder'",source)
+        self.assertIn("'finalReportBtn'",source)
+        self.assertNotIn("'newView','glossary'",source)
+        workflow=(Path(__file__).parents[1]/'.github'/'workflows'/'fast-quality-check.yml').read_text(encoding='utf-8')
+        self.assertIn('python scripts/preflight_source.py',workflow)
+
+
 class SimpleInterfaceContract(unittest.TestCase):
     def test_one_button_no_repair_tools_or_optional_noise_journal_prompts(self):
         html=(Path(__file__).parents[1]/'web'/'index.html').read_text(encoding='utf-8')
