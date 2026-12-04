@@ -129,6 +129,9 @@ class Bridge:
         return result
 
     def get_project(self, pid: str, uncertain: bool = False):
+        # Rebuild a completed Beta 8 Word file from saved JSON without
+        # running the expensive Whisper/GigaAM models again.
+        worker.ensure_report_filter_current(pid)
         job = worker.load_job(pid)
         issues = worker.all_issues(pid)
         reviews = worker.read_json(worker.job_dir(pid) / "reviews.json", {})

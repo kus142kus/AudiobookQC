@@ -10,9 +10,10 @@ from collections import Counter
 import math
 
 MAX_RAW_CLICKS_PER_MINUTE = 24
-MAX_ORDINARY_CLICKS_PER_MINUTE = 6
+MAX_ORDINARY_CLICKS_PER_MINUTE = 3
 MAX_FLOODED_CLICKS_PER_MINUTE = 2
-MAX_EXCEPTIONAL_CLICKS_PER_MINUTE = 6
+MAX_ISOLATED_CLICKS_PER_MINUTE = 6
+MAX_GLOBAL_RAW_CLICKS_PER_MINUTE = 8
 
 
 def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
@@ -35,6 +36,17 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
     counts = Counter(int(float(item['start']) // 60) for item in raw)
     flooded = {minute for minute, count in counts.items()
                if count > MAX_RAW_CLICKS_PER_MINUTE}
+    # The 1,425 transients in a 20-minute book are a failed detector.
+    # Ranking the 95 sharpest consonants is not independent confirmation.
+    if start is not None and end is not None and end > start:
+        seconds = float(end) - float(start)
+    elif raw:
+        seconds = max(60.0, max(float(x['start']) for x in raw)
+                      - min(float(x['start']) for x in raw) + 60.0)
+    else:
+        seconds = 60.0
+    global_flood = (len(raw) >= 40 and len(raw) >
+                    MAX_GLOBAL_RAW_CLICKS_PER_MINUTE * max(seconds/60.0, 1.0))
     buckets = {}
     confirmed = []
     for item in raw:
@@ -51,28 +63,22 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
             continue
         if not all(math.isfinite(x) for x in (peak, contrast, shape)):
             continue
-        # The old detector could report one ordinary speech consonant every
-        # quarter second. No v3 intensity alone is reliable in a flooded
-        # minute. A v4 event must have independent impulse-shape evidence.
-        # A marker click in a quiet recording may be only 0.007 in
-        # derivative strength at -20 dB gain. High LOCAL contrast and
-        # impulse sparsity are stronger evidence than a universal loudness
-        # floor. Otherwise the detector finds the pop but both Word and GUI
-        # silently discard it. Keep strict shape and density protection.
-        quiet_distinct = (detector >= 4 and peak >= .0025
-                          and contrast >= 15 and shape >= 7)
-        if minute in flooded:
-            acceptable = ((detector >= 4 and peak >= .035
-                           and contrast >= 12 and shape >= 4.5)
-                          or (quiet_distinct and contrast >= 18
-                              and shape >= 12))
-            limit = MAX_FLOODED_CLICKS_PER_MINUTE
+        # A genuinely isolated signal with quiet flanks on BOTH sides
+        # has extra acoustic evidence beyond derivative peak loudness.
+        isolated = (detector >= 6 and
+                    item.get('acoustic_isolated_marker') is True and
+                    peak >= .020 and contrast >= 15 and shape >= 7)
+        if global_flood or minute in flooded:
+            # NEVER promote the top-N strongest speech consonants here.
+            acceptable = isolated
+            limit = MAX_ISOLATED_CLICKS_PER_MINUTE
         else:
-            acceptable = ((detector >= 4 and peak >= .012
-                           and contrast >= 7 and shape >= 2.8)
-                          or quiet_distinct
-                          or (detector == 3 and peak >= .035
-                              and contrast >= 11))
+            quiet_distinct = (detector >= 4 and peak >= .0025
+                              and contrast >= 15 and shape >= 7)
+            acceptable = (isolated or
+                          (detector >= 4 and peak >= .020
+                           and contrast >= 9 and shape >= 4.5) or
+                          quiet_distinct)
             limit = MAX_ORDINARY_CLICKS_PER_MINUTE
         if not acceptable:
             continue
@@ -84,30 +90,12 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         limit = options[0][2]
         options.sort(key=lambda t: (-t[0], t[1]))
         selected.extend(v[3] for v in options[:limit])
-        # Do not silently drop a third or fourth unmistakably sharp edit
-        # marker merely because the same minute contains many plosive
-        # consonants. Keep a second, much stricter evidence tier with its
-        # own bounded cap, so normal speech cannot restore 3,103 pages.
-        extra_slots = max(0, MAX_EXCEPTIONAL_CLICKS_PER_MINUTE - limit)
-        for _, _, _, item in options[limit:]:
-            if extra_slots <= 0:
-                break
-            if (int(item.get('click_detector_version', 0)) >= 4 and (
-                    (float(item.get('acoustic_strength', 0)) >= .075
-                     and float(item.get('acoustic_contrast', 0)) >= 17
-                     and float(item.get('acoustic_shape', 0)) >= 12)
-                    # MP3 smears a digital pop and lowers its local contrast.
-                    # Retain loud, exceptionally sharp compressed markers.
-                    or (float(item.get('acoustic_strength', 0)) >= .12
-                        and float(item.get('acoustic_contrast', 0)) >= 14
-                        and float(item.get('acoustic_shape', 0)) >= 14))):
-                selected.append(item)
-                extra_slots -= 1
     unique = {item.get('id', id(item)): item for item in selected}
     selected = sorted(unique.values(), key=lambda x: float(x['start']))
     return selected, {
         'raw': len(raw), 'selected': len(selected),
         'suppressed': max(0, len(raw) - len(selected)),
         'flooded_minutes': len(flooded),
-        'unreliable': bool(flooded),
+        'global_flood': global_flood,
+        'unreliable': bool(flooded) or global_flood,
     }
