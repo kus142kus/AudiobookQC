@@ -315,49 +315,85 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         },start=0,end=1200)
         self.assertEqual([x['id'] for x in allowed],['noise-4'])
 
-    def test_three_distinct_markers_survive_flooded_speech_minute(self):
-        # A hard limit of 2 clicks/minute loses true narrator edit markers.
-        # Extra candidates require MUCH stronger physical evidence.
-        raw = [
-            {'kind':'click', 'id':f'speech-{i}', 'start':i+0.12,
-             'click_detector_version':5,'acoustic_strength':.04,
-             'acoustic_contrast':8,'acoustic_shape':3}
-            for i in range(38)
-        ]
-        for number, t in enumerate((2.0,12.0,32.0)):
-            raw.append({'kind':'click','id':f'marker-{number}','start':t,
-                        'click_detector_version':5,
-                        'acoustic_strength':.16,
-                        'acoustic_contrast':34,'acoustic_shape':28})
-        kept, quality = select_editorial_clicks(raw, start=0,end=60)
-        self.assertTrue(quality['unreliable'])
-        self.assertEqual({x['id'] for x in kept},
-                         {'marker-0','marker-1','marker-2'})
-        self.assertLessEqual(len(kept),6)
+    def test_loud_speech_transients_are_not_assumed_markers_in_flood(self):
+        # Beta 8 called up to six high-energy consonants per minute edits.
+        raw = [{'kind':'click','id':f'speech-{i}','start':i+.12,
+                'click_detector_version':6,'acoustic_strength':.15,
+                'acoustic_contrast':34,'acoustic_shape':28}
+               for i in range(40)]
+        selected, info = select_editorial_clicks(raw,start=0,end=60)
+        self.assertTrue(info['unreliable'])
+        self.assertEqual(selected,[],info)
 
-    def test_third_loud_mp3_marker_is_not_hidden_by_minute_cap(self):
-        # Actual codec tests show a strong 0.15 marker can arrive as
-        # strength .139, contrast 15.4, shape 15.06 after MP3 compression.
-        # It is distinguishable from plosives yet previously omitted as
-        # the third click in a crowded minute.
-        raw = [
-            {'kind':'click', 'id':f'speech-{i}', 'start':i+.12,
-             'click_detector_version':5,'acoustic_strength':.04,
-             'acoustic_contrast':8,'acoustic_shape':3}
-            for i in range(38)
-        ]
-        for number, (at,peak,contrast,shape) in enumerate((
-                (2., .1391,15.4,15.06),
-                (12.,.1371,28.1,41.75),
-                (32.,.1390,20.4,29.67))):
-            raw.append({'kind':'click','id':f'mp3-{number}',
-                        'start':at, 'click_detector_version':5,
-                        'acoustic_strength':peak,'acoustic_contrast':contrast,
-                        'acoustic_shape':shape})
-        kept, quality = select_editorial_clicks(raw, start=0,end=60)
+    def test_physically_isolated_marker_survives_speech_flood(self):
+        raw = [{'kind':'click','id':f'speech-{i}','start':i+.12,
+                'click_detector_version':6,'acoustic_strength':.12,
+                'acoustic_contrast':30,'acoustic_shape':20}
+               for i in range(40)]
+        raw.append({'kind':'click','id':'isolated','start':33.33,
+                    'click_detector_version':6,'acoustic_strength':.12,
+                    'acoustic_contrast':30,'acoustic_shape':20,
+                    'acoustic_isolated_marker':True})
+        selected, info=select_editorial_clicks(raw,start=0,end=60)
+        self.assertTrue(info['unreliable'])
+        self.assertEqual([x['id'] for x in selected],['isolated'])
+
+    def test_raw_waveform_measures_silence_on_both_sides(self):
+        voice=samples(seconds=4)
+        voice[round(.8*RATE):round(1.7*RATE)]=0
+        voice[round(1.2*RATE)] += .16
+        selected=[x for x in detect_clicks_pcm(voice,RATE,0,4)
+                  if abs(x['start']-1.2)<.015]
+        self.assertEqual(len(selected),1,selected)
+        self.assertTrue(selected[0]['acoustic_isolated_marker'])
+        crowded=samples(seconds=4)
+        crowded[round(1.2*RATE)]+=.16
+        sounds=[x for x in detect_clicks_pcm(crowded,RATE,0,4)
+                if abs(x['start']-1.2)<.015]
+        self.assertEqual(len(sounds),1,sounds)
+        self.assertFalse(sounds[0]['acoustic_isolated_marker'])
+
+    def test_1425_transients_do_not_become_95_word_clicks(self):
+        # Reproduces scale of the father's actual 12-page Beta 8 Word,
+        # without pretending synthetic speech is listening-annotated truth.
+        raw=[{'kind':'click','id':f'consonant-{i}',
+              'start':i*1200/1425+0.07,
+              'click_detector_version':6,
+              'acoustic_strength':.14 if i%15==0 else .03,
+              'acoustic_contrast':30 if i%15==0 else 8,
+              'acoustic_shape':18 if i%15==0 else 4}
+             for i in range(1425)]
+        selected, quality=select_editorial_clicks(raw,start=0,end=1200)
+        self.assertEqual(selected,[])
+        self.assertEqual(quality['raw'],1425)
         self.assertTrue(quality['unreliable'])
-        self.assertTrue(all(any(x['id']==f'mp3-{i}' for x in kept)
-                            for i in range(3)),kept)
+        reading={'kind':'replacement','id':'real-reading','start':347,
+                 'end':348,'expected':'важность','spoken':'важная',
+                 'severity':'high','rechecked':True,'dual_checked':True,
+                 'dual_confirmed':True}
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'primary.docx'
+            generate_report(out,{
+                'audio_name':'book.mp3','text_name':'book.docx',
+                'report_policy':'dual-gigaam'},raw+[reading],0,1200,
+                scope='essential')
+            document=Document(out)
+            cells=' '.join(cell.text for table in document.tables
+                           for row in table.rows for cell in row.cells)
+            self.assertNotIn('Возможный щелчок',cells)
+            self.assertIn('важность',cells)
+            self.assertLess(sum(len(t.rows) for t in document.tables),10)
+            summary=' '.join(p.text for p in document.paragraphs)
+            self.assertIn('1425',summary)
+
+    def test_human_confirmed_click_survives_detector_flood(self):
+        raw=[{'kind':'click','id':f'speech-{i}','start':i*.20,
+              'click_detector_version':5,'acoustic_strength':.18,
+              'acoustic_contrast':25,'acoustic_shape':16} for i in range(100)]
+        selected, info=select_editorial_clicks(
+            raw,{'speech-7':'fixed'},start=0,end=60)
+        self.assertTrue(info['unreliable'])
+        self.assertEqual([x['id'] for x in selected],['speech-7'])
 
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
@@ -446,7 +482,7 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                 self.assertLess(sum(len(t.rows) for t in out.tables),14)
                 self.assertEqual(len(worker.all_issues(pid)),251)
                 self.assertEqual(
-                    worker.load_job(pid)['report_filter_version'],3)
+                    worker.load_job(pid)['report_filter_version'],4)
                 self.assertFalse(worker.ensure_report_filter_current(pid))
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):

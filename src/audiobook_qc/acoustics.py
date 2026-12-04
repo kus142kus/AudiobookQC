@@ -10,7 +10,7 @@ import hashlib
 import wave
 from pathlib import Path
 
-CLICK_DETECTOR_VERSION = 5
+CLICK_DETECTOR_VERSION = 6
 
 
 def _issue(kind: str, start: float, end: float, reason: str,
@@ -136,6 +136,28 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
         finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
         finding['acoustic_strength'] = round(float(peak[idx]), 4)
         finding['acoustic_shape'] = round(shape, 2)
+        # Independent quiet-flank evidence for narrator marker clicks.
+        # 250 ms on each side must be quiet compared with the surrounding
+        # speech. A strong consonant amid speech cannot pass this gate.
+        center = idx * size + offset
+        pre = data[max(0,center-int(.35*sr)):max(0,center-int(.10*sr))]
+        post = data[min(data.size,center+int(.10*sr)):
+                    min(data.size,center+int(.35*sr))]
+        context = data[max(0,center-sr):min(data.size,center+sr)]
+        if (pre.size >= int(sr*.15) and post.size >= int(sr*.15)
+                and context.size >= int(sr*.7)):
+            pre_rms = float(np.sqrt(np.mean(pre**2)))
+            post_rms = float(np.sqrt(np.mean(post**2)))
+            context_rms = float(np.sqrt(np.mean(context**2)))
+            quiet_gate = max(.0004, context_rms*.13)
+            finding['acoustic_isolated_marker'] = bool(
+                pre_rms <= quiet_gate and post_rms <= quiet_gate
+                and peak[idx] >= .020 and contrast[idx] >= 15
+                and shape >= 7)
+            finding['acoustic_flank_rms'] = [
+                round(pre_rms, 5), round(post_rms, 5)]
+        else:
+            finding['acoustic_isolated_marker'] = False
         finding['click_detector_version'] = CLICK_DETECTOR_VERSION
         found.append(finding)
     return found
@@ -158,7 +180,7 @@ def inspect_wav(path: Path, absolute_start: float, inner_start: float, inner_end
         b = min(w.getnframes(), int(round((inner_end - absolute_start) * sr)))
         # Retain 60ms from the surrounding decode overlap: a click exactly
         # on a 20-minute / 120-second cut otherwise loses its leading edge.
-        pad = max(1, int(sr * .06))
+        pad = max(1, int(sr * .40))
         click_a = max(0, a - pad)
         click_b = min(w.getnframes(), b + pad)
         w.setpos(click_a)
