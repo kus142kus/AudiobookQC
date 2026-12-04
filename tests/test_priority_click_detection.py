@@ -202,6 +202,35 @@ class ClickWaveformContract(unittest.TestCase):
         found = detect_clicks_pcm(x, RATE, 0, 4)
         self.assertTrue(any(abs(x['start'] - 1.37) < .02 for x in found), found)
 
+    def test_marker_in_short_quiet_pocket_before_speech_resumes(self):
+        # A marker may be 120 ms before the next sentence: not 350ms of
+        # long bilateral silence, but still independent 100ms quiet flanks.
+        voice = np.zeros(RATE * 4, dtype=np.float32)
+        voice[round(1.37*RATE)] += .12
+        phrase = samples(seconds=.6)
+        start = round(1.52*RATE)
+        voice[start:start+len(phrase)] += phrase
+        raw = detect_clicks_pcm(voice, RATE, 0, 4)
+        match = [x for x in raw if abs(x['start']-1.37)<.02]
+        self.assertEqual(len(match),1,raw)
+        self.assertTrue(match[0]['acoustic_isolated_marker'],match[0])
+        kept,_ = select_editorial_clicks(raw,start=0,end=4)
+        self.assertTrue(any(abs(x['start']-1.37)<.02 for x in kept),kept)
+
+    def test_plosive_followed_by_continuous_voice_is_not_isolated(self):
+        voice=samples(seconds=4)
+        voice[round(1.37*RATE)] += .12
+        hits=detect_clicks_pcm(voice,RATE,0,4)
+        self.assertTrue(hits)
+        self.assertFalse(any(x.get('acoustic_isolated_marker') for x in hits))
+        # Word selection should rely on actual quiet-flank evidence in a
+        # busy (plosive flooded) recording, never just derivative loudness.
+        noisy=[dict(x,id=f'voice-{i}',start=i*.3,click_detector_version=7)
+               for i in range(100) for x in hits[:1]]
+        picked,info=select_editorial_clicks(noisy,start=0,end=60)
+        self.assertTrue(info['unreliable'])
+        self.assertEqual(picked,[])
+
     def test_overlap_chunks_do_not_duplicate_same_click(self):
         x = np.zeros(RATE * 4, dtype=np.float32)
         x[int(2 * RATE)] = .14
@@ -395,6 +424,46 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
         self.assertTrue(info['unreliable'])
         self.assertEqual([x['id'] for x in selected],['speech-7'])
 
+    def test_v7_sparse_loud_consonants_cannot_fill_word_without_pause_evidence(self):
+        # A low-density recording is not automatically clean: five strong
+        # plosives over 20 minutes are still not editing markers.
+        raw=[{'kind':'click','id':f'consonant-{i}', 'start':i*200.,
+              'click_detector_version':7,
+              'acoustic_strength':.18,'acoustic_contrast':35,
+              'acoustic_shape':22,'acoustic_isolated_marker':False}
+             for i in range(5)]
+        selected,quality=select_editorial_clicks(raw,start=0,end=1200)
+        self.assertFalse(quality['unreliable'])
+        self.assertEqual(selected,[],selected)
+        raw.append({'kind':'click','id':'actual-silent-marker','start':940.,
+                    'click_detector_version':7,
+                    'acoustic_strength':.042,'acoustic_contrast':26,
+                    'acoustic_shape':15,'acoustic_isolated_marker':True})
+        selected,_=select_editorial_clicks(raw,start=0,end=1200)
+        self.assertEqual([x['id'] for x in selected],
+                         ['actual-silent-marker'])
+
+    def test_overlaid_digital_pop_has_narrow_second_derivative_evidence(self):
+        voice=samples(seconds=4)
+        voice[round(1.37*RATE)] += .14
+        found=detect_clicks_pcm(voice,RATE,0,4)
+        self.assertEqual(len(found),1,found)
+        self.assertFalse(found[0]['acoustic_isolated_marker'])
+        self.assertTrue(found[0]['acoustic_needle_pop'],found)
+        selected,quality=select_editorial_clicks(found,start=0,end=4)
+        self.assertEqual(len(selected),1,(found,quality))
+
+    def test_v8_narrow_signature_is_never_an_unbounded_speech_flood_bypass(self):
+        raw=[{'kind':'click','id':f'speech-{i}', 'start':i*.20,
+              'click_detector_version':8,
+              'acoustic_strength':.10, 'acoustic_contrast':25,
+              'acoustic_shape':22, 'acoustic_needle_pop':True,
+              'acoustic_isolated_marker':False}
+             for i in range(100)]
+        selected,quality=select_editorial_clicks(raw,start=0,end=60)
+        self.assertTrue(quality['unreliable'])
+        self.assertEqual(selected,[],selected)
+
     def test_normal_recording_keeps_credible_clicks_only(self):
         events=[
             {'id':'real', 'kind':'click', 'start':34.2,
@@ -482,7 +551,7 @@ class ClickWordAndOldProjectContract(unittest.TestCase):
                 self.assertLess(sum(len(t.rows) for t in out.tables),14)
                 self.assertEqual(len(worker.all_issues(pid)),251)
                 self.assertEqual(
-                    worker.load_job(pid)['report_filter_version'],4)
+                    worker.load_job(pid)['report_filter_version'],6)
                 self.assertFalse(worker.ensure_report_filter_current(pid))
 
     def test_revisit_existing_project_keeps_words_but_refreshes_clicks(self):

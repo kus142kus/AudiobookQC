@@ -18,6 +18,7 @@ from . import worker
 from .analysis import fmt_time, effective_severity, high_impact_unconfirmed
 from .report import ADVISORY_KINDS, _acoustic_time
 from .click_review import select_editorial_clicks
+from .sound_review import select_actionable_sounds
 from .desktop import create_project, list_projects, delete_saved_project, ClipPlayer
 from .offline import DEFAULT_MODEL, offline_environment
 
@@ -136,6 +137,8 @@ class Bridge:
         reviews = worker.read_json(worker.job_dir(pid) / "reviews.json", {})
         important_clicks, click_quality = select_editorial_clicks(issues, reviews)
         important_click_ids = {item.get('id') for item in important_clicks}
+        important_sound_ids = {item.get('id') for item in
+                               select_actionable_sounds(issues, reviews)}
         filtered = []
         for issue in issues:
             # Even 'Show uncertain' is for useful reading hypotheses, NOT
@@ -147,9 +150,11 @@ class Bridge:
             if not uncertain:
                 if reviews.get(issue.get('id')) == 'false':
                     continue
-                # Sound-event and speculative stress hints live in the
-                # optional journal, not among narrator corrections.
-                if issue.get('kind') in ADVISORY_KINDS and issue.get('kind') != 'click':
+                # Only high-evidence acoustic events enter the corrections
+                # list; raw sound-classifier guesses are not a to-do list.
+                if (issue.get('kind') in ADVISORY_KINDS
+                        and issue.get('kind') != 'click'
+                        and issue.get('id') not in important_sound_ids):
                     continue
                 if issue.get('kind') == 'click':
                     filtered.append({
@@ -158,6 +163,18 @@ class Bridge:
                         "time": _acoustic_time(issue.get("start", 0)),
                         "kind": "click", "spoken": "Короткий импульс",
                         "expected": "Прослушать звук",
+                        "reason": issue.get("reason", ""),
+                        "context": "", "review": reviews.get(issue["id"], "todo"),
+                        "confirmed": False,
+                    })
+                    continue
+                if issue.get('id') in important_sound_ids:
+                    filtered.append({
+                        "id": issue["id"], "start": issue.get("start", 0.0),
+                        "end": issue.get("end", 0.0),
+                        "time": fmt_time(issue.get("start", 0)),
+                        "kind": issue.get("kind"), "spoken": "Посторонний звук?",
+                        "expected": "Прослушать место",
                         "reason": issue.get("reason", ""),
                         "context": "", "review": reviews.get(issue["id"], "todo"),
                         "confirmed": False,
@@ -198,7 +215,7 @@ class Bridge:
         if not uncertain:
             # Put the narrator's top-priority click tasks before ASR word
             # guesses; keep time order inside each category.
-            filtered.sort(key=lambda i: (0 if i.get('kind') == 'click' else 1,
+            filtered.sort(key=lambda i: (0 if i.get('kind') in ADVISORY_KINDS else 1,
                                          float(i.get('start', 0))))
         parts = [{"index": p["index"], "start": fmt_time(p["start"]),
                   "end": fmt_time(p["end"]), "status": p["status"],

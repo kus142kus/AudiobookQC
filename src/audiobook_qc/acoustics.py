@@ -10,7 +10,7 @@ import hashlib
 import wave
 from pathlib import Path
 
-CLICK_DETECTOR_VERSION = 6
+CLICK_DETECTOR_VERSION = 8
 
 
 def _issue(kind: str, start: float, end: float, reason: str,
@@ -133,6 +133,24 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
             'Локальный короткий импульс: возможный щелчок ртом, микрофоном '
             'или монтажный артефакт. Сверьте прослушиванием в наушниках.',
             confidence='medium' if strong else 'low')
+        # A true one-sample digital/edit pop can be audible ON TOP OF
+        # narration; the flanks are not silent, so pause-only detection
+        # inevitably misses it. This is a separate independent waveform
+        # signature: a near-needle second-derivative spike, not the
+        # sustained broad high-frequency onset of a spoken consonant.
+        center = idx * size + offset
+        radius_samples = max(8, int(sr*.0015))
+        lo = max(1, center-radius_samples)
+        hi = min(data.size-1, center+radius_samples+1)
+        window_second = second[lo:hi]
+        local_max = float(np.max(window_second)) if window_second.size else 0.0
+        count_strong = int(np.count_nonzero(
+            window_second >= max(.0001, local_max*.30)))
+        finding['acoustic_needle_pop'] = bool(
+            local_max >= .002 and count_strong <= 5
+            and peak[idx] >= .005 and contrast[idx] >= 16
+            and shape >= 12)
+        finding['acoustic_needle_samples'] = count_strong
         finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
         finding['acoustic_strength'] = round(float(peak[idx]), 4)
         finding['acoustic_shape'] = round(shape, 2)
@@ -150,14 +168,36 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
             post_rms = float(np.sqrt(np.mean(post**2)))
             context_rms = float(np.sqrt(np.mean(context**2)))
             quiet_gate = max(.0004, context_rms*.13)
-            finding['acoustic_isolated_marker'] = bool(
-                pre_rms <= quiet_gate and post_rms <= quiet_gate
-                and peak[idx] >= .020 and contrast[idx] >= 15
-                and shape >= 7)
+            long_pause = (pre_rms <= quiet_gate and post_rms <= quiet_gate)
+            # Narrow 15-100ms quiet pocket near an edit mark. A real mark
+            # may occur 140ms before narration resumes, so requiring 350ms
+            # on both sides loses it. Both tight flanks must still be quiet;
+            # a plosive has strong sustained voice/noise on one side.
+            pre_short = data[max(0,center-int(.100*sr)):
+                             max(0,center-int(.015*sr))]
+            post_short = data[min(data.size,center+int(.015*sr)):
+                              min(data.size,center+int(.100*sr))]
+            short_pause = False
+            if (pre_short.size >= int(sr*.06)
+                    and post_short.size >= int(sr*.06)):
+                pre_short_rms = float(np.sqrt(np.mean(pre_short**2)))
+                post_short_rms = float(np.sqrt(np.mean(post_short**2)))
+                short_gate = max(.00025, context_rms*.18)
+                short_pause = (pre_short_rms <= short_gate
+                               and post_short_rms <= short_gate)
+            distinct = bool(
+                (long_pause and peak[idx] >= .020
+                 and contrast[idx] >= 15 and shape >= 7)
+                or (short_pause and peak[idx] >= .004
+                    and contrast[idx] >= 18 and shape >= 9
+                    and occupancy <= 3))
+            finding['acoustic_isolated_marker'] = distinct
+            finding['acoustic_quiet_pocket'] = bool(short_pause)
             finding['acoustic_flank_rms'] = [
                 round(pre_rms, 5), round(post_rms, 5)]
         else:
             finding['acoustic_isolated_marker'] = False
+            finding['acoustic_quiet_pocket'] = False
         finding['click_detector_version'] = CLICK_DETECTOR_VERSION
         found.append(finding)
     return found

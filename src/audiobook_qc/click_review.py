@@ -65,9 +65,12 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
             continue
         # A genuinely isolated signal with quiet flanks on BOTH sides
         # has extra acoustic evidence beyond derivative peak loudness.
-        isolated = (detector >= 6 and
-                    item.get('acoustic_isolated_marker') is True and
-                    peak >= .020 and contrast >= 15 and shape >= 7)
+        isolated = (
+            item.get('acoustic_isolated_marker') is True and (
+                (detector >= 7 and peak >= .004
+                 and contrast >= 18 and shape >= 9)
+                or (detector == 6 and peak >= .020
+                    and contrast >= 15 and shape >= 7)))
         if global_flood or minute in flooded:
             # NEVER promote the top-N strongest speech consonants here.
             acceptable = isolated
@@ -75,10 +78,27 @@ def select_editorial_clicks(issues: list[dict], reviews: dict | None = None,
         else:
             quiet_distinct = (detector >= 4 and peak >= .0025
                               and contrast >= 15 and shape >= 7)
-            acceptable = (isolated or
-                          (detector >= 4 and peak >= .020
-                           and contrast >= 9 and shape >= 4.5) or
-                          quiet_distinct)
+            # NEW detector v7 never promotes a loud consonant merely
+            # because its derivative is sharp. A clean recording can still
+            # contain dozens of plosives: raw low density does NOT establish
+            # an edit marker. It must pass an independent quiet-pocket gate.
+            # Older saved projects retain their legacy review semantics.
+            if detector >= 8:
+                # A physically narrow edit pop may be overlaid on
+                # narration; this independent single-sample signature is
+                # only trusted when normal candidate density indicates the
+                # broad detector has not confused most speech with pops.
+                needle = (item.get('acoustic_needle_pop') is True
+                          and peak >= .005 and contrast >= 16
+                          and shape >= 12)
+                acceptable = isolated or needle
+            elif detector >= 7:
+                acceptable = isolated
+            else:
+                acceptable = (isolated or
+                              (detector >= 4 and peak >= .020
+                               and contrast >= 9 and shape >= 4.5)
+                              or quiet_distinct)
             limit = MAX_ORDINARY_CLICKS_PER_MINUTE
         if not acceptable:
             continue

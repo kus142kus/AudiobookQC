@@ -2,7 +2,7 @@
 
 This checks the user's two-file DOCX + MP3 workflow, local FFmpeg, project
 creation, independent-verification plumbing, pause-proof JSON checkpoints and
-both Word files. It deliberately injects deterministic mock transcripts:
+only the two actionable Word reports. It deliberately injects deterministic mock transcripts:
 model inference is tested separately by --test-whisper / --test-gigaam and
 this does NOT measure recognition accuracy or actual Russian word stress.
 
@@ -129,8 +129,8 @@ def smoke_two_files() -> None:
              patch.object(worker, "transcribe_chunk", return_value=fake_words), \
              patch.object(dual_engine, "load_secondary_model", side_effect=fake_secondary), \
              patch.object(events, "AudioEventDetector", return_value=FakeEvents()):
-            pid = create_project(audio, manuscript, part_minutes=5,
-                                 verification_mode="thorough")
+            pid = create_project(audio, manuscript, part_minutes=20,
+                                 verification_mode="maximum")
             worker.model_worker(pid)
             job = worker.load_job(pid)
             assert worker.MODEL_CACHE == {}, (
@@ -141,12 +141,9 @@ def smoke_two_files() -> None:
                 raise AssertionError("Two-file project did not complete: " + detail)
 
             reports = worker.job_dir(pid) / "reports"
-            filenames = (
-                "Часть_001.docx",
-                "Полный_отчёт.docx",
-                "Дополнительно/Часть_001.docx",
-                "Дополнительно/Полный_журнал.docx",
-            )
+            assert job["compact_reports"] is True, "New projects must use compact Word"
+            assert job["verification_mode"] == "maximum", "Full verification lost"
+            filenames = ("Часть_001.docx", "Полный_отчёт.docx")
             for name in filenames:
                 file = reports / name
                 assert file.is_file() and file.stat().st_size > 1000, (
@@ -172,9 +169,13 @@ def smoke_two_files() -> None:
             project = bridge.get_project(pid)
             assert project["status"] == "completed", "GUI cannot read the finished job"
 
-            # Regeneration must preserve both Word scopes without rerunning ASR.
+            # Regeneration must not recreate verbose auxiliary journals
+            # or rerun ASR. Never let a later code change undo this.
             worker.refresh_reports(pid)
             assert (reports / "Полный_отчёт.docx").stat().st_size > 1000
-            assert (reports / "Дополнительно/Полный_журнал.docx").stat().st_size > 1000
+            assert {p.name for p in reports.glob("*.docx")} == set(filenames), (
+                "New project should expose only one part + final Word")
+            assert not (reports / "Дополнительно").exists(), (
+                "Optional raw signal journals should not clutter father's files")
 
     print("AUDIOBOOK_QC_DOCX_MP3_END_TO_END_OK", flush=True)

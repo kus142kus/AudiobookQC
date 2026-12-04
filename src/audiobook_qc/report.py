@@ -22,6 +22,7 @@ from .analysis import (fmt_time, effective_severity, low_value_difference,
                        close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
                        high_impact_unconfirmed, high_impact_word_contrast)
 from .click_review import select_editorial_clicks
+from .sound_review import select_actionable_sounds
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -260,16 +261,17 @@ def _append_advisory(table, item, no):
           size=9.1, bold=True, color='blue')
     _cell(row.cells[1], CATEGORIES.get(item.get('kind'), 'Проверить звук'),
           size=9.6, bold=True)
-    _cell(row.cells[2], _event_explanation(item), size=8.8)
+    _cell(row.cells[2],
+          ('Короткий импульс, похожий на метку для монтажа.'
+           if item.get('kind') == 'click' else _event_explanation(item)), size=8.8)
     if item.get('kind') == 'stress':
         _extra(row.cells[2],
                'По рукописи: ' + str(item.get('expected', '—')) +
                ' · Распознано: ' + str(item.get('spoken', '—')),
                size=8.7, before=5)
     if item.get('kind') == 'click':
-        _extra(row.cells[2], 'Прослушать в наушниках. Точка отмечена до сотой секунды; '
-               'это подозрение, а не подтверждённый дефект.', size=8.1,
-               color='amber_text', bold=True, before=4)
+        _extra(row.cells[2], 'Прослушать несколько секунд вокруг таймкода.',
+               size=8.1, color='amber_text', before=3)
     if item.get('kind') != 'click':
         _extra(row.cells[2], 'Не подтверждено — прослушать.',
                size=8.2, color='amber_text', bold=True, before=4)
@@ -315,7 +317,8 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     _cell(mrow.cells[0], metadata.get('audio_name', '—'), size=9, bold=True, bg='stripe')
     _cell(mrow.cells[1], metadata.get('text_name', '—'), size=9, bold=True, bg='stripe')
     _cell(mrow.cells[2], metadata.get('range', ''), size=9, bold=True, bg='stripe')
-    _extra(mrow.cells[2], f'Отобрано кандидатов: {len(rows)}', size=8.2, before=4)
+    if not metadata.get('compact_reports'):
+        _extra(mrow.cells[2], f'Отобрано кандидатов: {len(rows)}', size=8.2, before=4)
 
     advisory = advisory or []
     click_advisory = sorted((x for x in advisory if x.get('kind') == 'click'),
@@ -324,25 +327,35 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
     rows = [x for x in rows if x.get('kind') not in ADVISORY_KINDS]
     primary = [x for x in rows if not _editorial_variant(x)]
     editorial = [x for x in rows if _editorial_variant(x)]
-    _p(d, f'Основные находки: {len(primary)}   |   Редакционные варианты: {len(editorial)}   |   Звук и произношение: {len(advisory)}',
-       size=9.1, color='navy', bold=True, before=8, after=5)
-    _p(d, f'Машинных гипотез в полном журнале: {metadata.get("total", len(rows))}. '
-       'Это НЕ число ошибок диктора. Подтверждённые слушателем замечания отмечаются отдельно.',
-       size=8.4, color='muted', after=3)
-    if metadata.get('dual_mode'):
-        _p(d, f'Независимая сверка: {metadata.get("dual_checked",0)} из '
-               f'{metadata.get("dual_eligible",0)} подходящих кандидатов. '
-               f'Режим: {metadata.get("verification_mode","fast")}.',
-               size=8.5, color='muted', after=3)
-    if metadata.get('dual_mode') and metadata.get('not_rechecked'):
-        _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '
-           'Эти предварительные расхождения отложены по лимиту выбранного режима. '
-           'Они НЕ являются установленными ошибками диктора.',
-           size=8.3, color='amber_text', after=3)
-    if metadata.get('dual_mode') and metadata.get('dual_unconfirmed'):
-        _p(d, f'Проверены, но не получили независимого подтверждения: {metadata["dual_unconfirmed"]}. '
-           'Результаты доступны для прослушивания в приложении.',
-           size=8.3, color='amber_text', after=3)
+    if metadata.get('compact_reports'):
+        # The narrator needs corrections, not a debugging dashboard full of
+        # model disagreement counts (1,425 raw plosives / 95 pseudo-clicks).
+        _p(d, f'По тексту: {len(primary)}   |   Звук и произношение: {len(advisory)}',
+           size=9.1, color='navy', bold=True, before=6, after=5)
+        if metadata.get('dual_mode') and metadata.get('not_rechecked'):
+            _p(d, 'Часть расхождений не прошла независимую проверку. '
+               'Это НЕ означает отсутствие ошибок.',
+               size=8.3, color='amber_text', after=3)
+    else:
+        _p(d, f'Основные находки: {len(primary)}   |   Редакционные варианты: {len(editorial)}   |   Звук и произношение: {len(advisory)}',
+           size=9.1, color='navy', bold=True, before=8, after=5)
+        _p(d, f'Машинных гипотез в полном журнале: {metadata.get("total", len(rows))}. '
+           'Это НЕ число ошибок диктора. Подтверждённые слушателем замечания отмечаются отдельно.',
+           size=8.4, color='muted', after=3)
+        if metadata.get('dual_mode'):
+            _p(d, f'Независимая сверка: {metadata.get("dual_checked",0)} из '
+                   f'{metadata.get("dual_eligible",0)} подходящих кандидатов. '
+                   f'Режим: {metadata.get("verification_mode","fast")}.',
+                   size=8.5, color='muted', after=3)
+        if metadata.get('dual_mode') and metadata.get('not_rechecked'):
+            _p(d, f'Не проверялись второй речевой моделью: {metadata["not_rechecked"]}. '
+               'Эти предварительные расхождения отложены по лимиту выбранного режима. '
+               'Они НЕ являются установленными ошибками диктора.',
+               size=8.3, color='amber_text', after=3)
+        if metadata.get('dual_mode') and metadata.get('dual_unconfirmed'):
+            _p(d, f'Проверены, но не получили независимого подтверждения: {metadata["dual_unconfirmed"]}. '
+               'Результаты доступны для прослушивания в приложении.',
+               size=8.3, color='amber_text', after=3)
     if metadata.get('alignment_failures'):
         _p(d, 'ВАЖНО: проверка неполная. В ' +
            str(metadata['alignment_failures']) +
@@ -353,17 +366,23 @@ def _build_doc(title: str, subtitle: str, rows: list[dict], metadata: dict,
 
     acoustic_quality = metadata.get('click_quality', {})
     if acoustic_quality.get('unreliable'):
-        _p(d,
-           'ВНИМАНИЕ: поиск щелчков в этой записи не прошёл контроль '
-           'достоверности. Детектор отметил ' +
-           str(acoustic_quality.get('raw', 0)) +
-           ' коротких импульсов, в том числе обычные речевые звуки. '
-           'Неподтверждённые массовые сигналы убраны из Word, '
-           'но это НЕ означает отсутствие настоящих щелчков. '
-           'Исходные гипотезы сохранены в проекте, однако '
-           'автоматический поиск меток неполон. Ненадёжные сигналы '
-           'не выдаются за ошибки диктора.',
-           size=9.0, color='amber_text', bold=True, before=5, after=6)
+        if metadata.get('compact_reports'):
+            _p(d, 'Поиск монтажных щелчков в этой части недостаточно надёжен. '
+               'Обычные речевые импульсы исключены, но отдельные настоящие '
+               'метки могли быть пропущены.',
+               size=8.6, color='amber_text', bold=True, before=4, after=4)
+        else:
+            _p(d,
+               'ВНИМАНИЕ: поиск щелчков в этой записи не прошёл контроль '
+               'достоверности. Детектор отметил ' +
+               str(acoustic_quality.get('raw', 0)) +
+               ' коротких импульсов, в том числе обычные речевые звуки. '
+               'Неподтверждённые массовые сигналы убраны из Word, '
+               'но это НЕ означает отсутствие настоящих щелчков. '
+               'Исходные гипотезы сохранены в проекте, однако '
+               'автоматический поиск меток неполон. Ненадёжные сигналы '
+               'не выдаются за ошибки диктора.',
+               size=9.0, color='amber_text', bold=True, before=5, after=6)
     section_no = 1
     long_readings = []
     def add_reading(table, item, no):
@@ -613,9 +632,17 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
     selected_clicks, click_quality = select_editorial_clicks(
         issues, reviews, start=start, end=end)
     visible_ids = {item.get('id') for item in selected_clicks}
+    # Only the MAIN correction sheet rejects speculative YAMNet noise.
+    # An explicitly requested full evidence journal keeps its legacy
+    # diagnostic detail without masquerading as narrator mistakes.
+    sound_ids = {item.get('id') for item in select_actionable_sounds(
+        advisory, reviews, start=start, end=end)}
     advisory = [item for item in advisory
-                if item.get('kind') != 'click'
-                or item.get('id') in visible_ids]
+                if (item.get('kind') == 'click' and item.get('id') in visible_ids)
+                or (item.get('kind') in ('sound_event','clipping','hum','hiss','level_jump')
+                    and (scope == 'full' or item.get('id') in sound_ids))
+                or item.get('kind') not in (
+                    'click','sound_event','clipping','hum','hiss','level_jump')]
 
     if scope == 'essential':
         # Include only a tiny, clearly UNCONFIRMED lexical-stress queue in
@@ -636,7 +663,9 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         # report. Raw low-confidence spikes stay in project data.
         clicks = [item for item in advisory
                   if item.get('kind') == 'click']
-        advisory = clicks + stress_candidates[:6 if final else 3]
+        sounds = [item for item in advisory
+                  if item.get('kind') in ('sound_event','clipping','hum','hiss','level_jump')]
+        advisory = clicks + sounds + stress_candidates[:6 if final else 3]
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
         # warnings remain visible even without independent confirmation.
@@ -663,6 +692,7 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         'range': f'{fmt_time(start)}–{fmt_time(end)}',
         'total': len(issues),
         'dual_mode': project.get('report_policy') == 'dual-gigaam',
+        'compact_reports': bool(project.get('compact_reports')) and scope == 'essential',
         'verification_mode': project.get('verification_mode', 'fast'),
         'dual_eligible': sum(bool(i.get('verification_eligible',i.get('kind') in READING_KINDS)) for i in issues),
         'dual_checked': sum(bool(i.get('dual_checked')) for i in issues),

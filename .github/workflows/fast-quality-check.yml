@@ -97,6 +97,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_generalized_asr_false_positives.py' -v
           python -m unittest discover -s tests -p 'test_full_father_report_114.py' -v
           python -m unittest discover -s tests -p 'test_priority_click_detection.py' -v
+          python -m unittest discover -s tests -p 'test_father_one_button_contract.py' -v
           python -m unittest discover -s tests -p 'test_full_narrator_reading_contract.py' -v
           python -m unittest discover -s tests -p 'test_mac_js_bridge_thread_lifecycle.py' -v
           python -m unittest discover -s tests -p 'test_evaluation.py' -v
