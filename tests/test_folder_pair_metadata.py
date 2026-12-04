@@ -53,25 +53,30 @@ class ExplicitFileDialogContract(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import Mock, patch
         from audiobook_qc.desktop_web import Bridge
-        import webview
         bridge=Bridge.__new__(Bridge)
         bridge.window=Mock()
         paths=['/media/voice.mp3','/manuscripts/book.docx']
         bridge.window.create_file_dialog.side_effect=[[paths[0]],[paths[1]]]
-        self.assertEqual(bridge.pick_file('audio'),paths[0])
-        self.assertEqual(bridge.pick_file('text'),paths[1])
+        # Runs in pure-dependency CI too, without requiring the Qt/webview app.
+        webview=SimpleNamespace(OPEN_DIALOG='test-open-dialog')
+        with patch.dict(sys.modules, {'webview':webview}):
+            self.assertEqual(bridge.pick_file('audio'),paths[0])
+            self.assertEqual(bridge.pick_file('text'),paths[1])
         self.assertEqual(bridge.window.create_file_dialog.call_count,2)
         for args,kwargs in bridge.window.create_file_dialog.call_args_list:
             self.assertEqual(args[0],webview.OPEN_DIALOG)
             self.assertFalse(kwargs['allow_multiple'])
 
     def test_cancel_does_not_replace_selected_path(self):
-        from unittest.mock import Mock
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
         from audiobook_qc.desktop_web import Bridge
         bridge=Bridge.__new__(Bridge)
         bridge.window=Mock()
         bridge.window.create_file_dialog.return_value=[]
-        self.assertEqual(bridge.pick_file('audio'),'')
-        self.assertEqual(bridge.pick_file('text'),'')
+        with patch.dict(sys.modules, {'webview':SimpleNamespace(OPEN_DIALOG='test-open')}):
+            self.assertEqual(bridge.pick_file('audio'),'')
+            self.assertEqual(bridge.pick_file('text'),'')
         with self.assertRaisesRegex(ValueError,'Неизвестный тип'):
             bridge.pick_file('other')
