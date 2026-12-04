@@ -10,6 +10,8 @@ import hashlib
 import wave
 from pathlib import Path
 
+CLICK_DETECTOR_VERSION = 4
+
 
 def _issue(kind: str, start: float, end: float, reason: str,
            severity: str = 'review', confidence: str = 'low') -> dict:
@@ -91,13 +93,28 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
     found = []
     for group in groups:
         idx = max(group, key=lambda i: peak[i])
+        # An audible mouth/edit pop is transient. An ordinary consonant burst
+        # can contain intense derivatives for 40-100 ms. That sustained
+        # acoustic pattern is NOT a single click, regardless of amplitude.
+        span = (int(group[-1]) - int(group[0]) + 1) * size / sr
+        if span > .045:
+            continue
+        neighborhood = peak[max(0, idx-8):min(count, idx+9)]
+        # Strong spikes should be sparse in +/- 20 ms; repeated peaks every
+        # glottal period or a sustained "т/п/к" consonant are less impulsive.
+        occupancy = int(np.count_nonzero(neighborhood >= peak[idx] * .33))
+        baseline = float(np.median(neighborhood))
+        shape = float(peak[idx] / max(.00015, baseline))
+        if occupancy > 7 or shape < 2.8:
+            continue
         # Sample-accurate peak, not the beginning of a 2.5 ms frame:
         # important for a click exactly at the boundary between two parts.
         offset = int(np.argmax(sample_novelty[idx*size:(idx+1)*size]))
         t = inner_start + (idx * size + offset) / sr
         if not inner_start <= t < inner_end:
             continue
-        strong = peak[idx] >= .018 and contrast[idx] >= 7.0
+        strong = (peak[idx] >= .018 and contrast[idx] >= 7.0
+                  and shape >= 4.5)
         # Never ROUND a near-boundary click FORWARD into the next chunk.
         # The downstream per-chunk owner check is half-open [start,end):
         # t=119.997 must remain 119.99, rather than become 120.00 and
@@ -111,7 +128,8 @@ def detect_clicks_pcm(x, sr: int, inner_start: float, inner_end: float) -> list[
             confidence='medium' if strong else 'low')
         finding['acoustic_contrast'] = round(float(contrast[idx]), 1)
         finding['acoustic_strength'] = round(float(peak[idx]), 4)
-        finding['click_detector_version'] = 3
+        finding['acoustic_shape'] = round(shape, 2)
+        finding['click_detector_version'] = CLICK_DETECTOR_VERSION
         found.append(finding)
     return found
 

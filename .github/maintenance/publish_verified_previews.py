@@ -1,4 +1,4 @@
-"""Attach verified optional-platform packages to EXISTING public Beta 7.
+"""Attach verified optional-platform packages to EXISTING public Beta 8.
 
 This never creates/releases/deletes a release or changes tested core binaries.
 Linux application tarballs are reproduced byte-for-byte from a successful
@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 REPO = "kus142kus/AudiobookQC"
-TAG = "v2.0.0-beta.7"
+TAG = "v2.0.0-beta.8"
 # The source is not known before PR is merged. Both values are verified
 # AGAINST the live public release and native preview job, never trusted alone.
 PREVIEW_RUN = int(os.environ.get("AQC_PREVIEW_RUN_ID", "0") or "0")
@@ -67,7 +67,7 @@ def verified_release():
             or release.get("prerelease") is not True
             or not isinstance(source,str) or not re.fullmatch(r"[0-9a-f]{40}",source)
             or (RELEASE_SHA and source!=RELEASE_SHA)):
-        raise RuntimeError("Not the exact verified original public Beta 7")
+        raise RuntimeError("Not the exact verified original public Beta 8")
     # New optional installers must come from the SAME successful source as
     # published Mac/Windows; another main update is not silently accepted.
     RELEASE_SHA=source
@@ -264,7 +264,7 @@ exec "$folder/AudiobookQC" "$@"
     desktop=root/"usr/share/applications/audiobookqc-preview.desktop"
     desktop.parent.mkdir(parents=True,exist_ok=True)
     desktop.write_text(
-        "[Desktop Entry]\nType=Application\nName=AudiobookQC (Beta 7)\n"
+        "[Desktop Entry]\nType=Application\nName=AudiobookQC (Beta 8)\n"
         "Comment=Проверка озвучки аудиокниг; первая загрузка занимает несколько минут\n"
         "Exec=/usr/bin/audiobookqc-preview\nIcon=multimedia-player\n"
         "Terminal=true\nCategories=AudioVideo;Audio;\nStartupNotify=true\n",

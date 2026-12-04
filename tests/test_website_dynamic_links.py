@@ -8,7 +8,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/'docs/index.html'
-TAG='v2.0.0-beta.7'
+TAG='v2.0.0-beta.8'
 
 
 class WebsiteDownloadTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class WebsiteDownloadTests(unittest.TestCase):
         for required in ("releases?per_page=30", "AQC-Model.zip",
                          "validAsset(", "release.draft", "model.name+'.sha256'",
                          "const expectedTag='"+TAG+"'",
-                         "const previousTag='v2.0.0-beta.6'",
+                         "const previousTag='v2.0.0-beta.7'",
                          "compatible(r,'mac')&&compatible(r,'windows')",
                          "available.find(coreReady)", "available.find(r=>compatible(r,id))",
                          "archive+String(i+1).padStart(2,'0')"):
@@ -52,7 +52,7 @@ class WebsiteDownloadTests(unittest.TestCase):
             harness=r"""
               const fs=require('fs');const assert=require('assert');
               const repo='kus142kus/AudiobookQC';
-              const current='v2.0.0-beta.7',previous='v2.0.0-beta.6',
+              const current='v2.0.0-beta.8',previous='v2.0.0-beta.7',
                     earlier='v2.0.0-beta.5',preview='v2.0.0-beta.3';
               const hashed='v2.0.0-beta.'+'a'.repeat(40);
               const mode=process.argv[3];

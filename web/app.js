@@ -33,7 +33,10 @@ function renderProject(p){
  const done=p.parts.filter(x=>x.status==='done').length;
  $('progressParts').textContent=`${done} / ${p.parts.length} частей`;
  $('readyParts').textContent=`${done}/${p.parts.length}`;
- $('verificationCoverage').textContent=(p.alignment_incomplete?`⚠ ВАЖНО: проверка неполная — ${p.alignment_incomplete} участок(ов) без надёжного сопоставления с рукописью. Откройте замечания с таймкодами и прослушайте эти места. `:'')+`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
+ const clickWarning=p.click_detector_unreliable
+   ? `⚠ ПОИСК ЩЕЛЧКОВ НЕНАДЁЖЕН: найдено ${p.click_raw_count} коротких сигналов; ${p.click_suppressed_count} не выданы за ошибки диктора. Нажмите «Перепроверить щелчки» для повторной акустической проверки. `
+   : '';
+ $('verificationCoverage').textContent=clickWarning+(p.alignment_incomplete?`⚠ ВАЖНО: проверка неполная — ${p.alignment_incomplete} участок(ов) без надёжного сопоставления с рукописью. Откройте замечания с таймкодами и прослушайте эти места. `:'')+`Независимая модель: проверено ${p.independent_checked||0} из ${p.independent_eligible||0} подходящих кандидатов · без перепроверки из-за лимита: ${p.independent_deferred||0} · запомненных вариантов книги: ${p.book_variants||0}. Непроверенные отличия не означают, что ошибок нет.`;
  $('issueCount').textContent=p.click_count||0;$('priorityCount').textContent=p.high_count;$('repeatCount').textContent=p.repeat_count;
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
  $('rescanClicksBtn').disabled=p.status!=='completed'||p.click_rescan_status==='running';
