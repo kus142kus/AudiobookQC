@@ -22,6 +22,7 @@ from .analysis import (fmt_time, effective_severity, low_value_difference,
                        close_inflection_candidate, chapter_heading_candidate, tokenize, normalize,
                        high_impact_unconfirmed, high_impact_word_contrast)
 from .click_review import select_editorial_clicks
+from .sound_review import select_actionable_sounds
 
 CATEGORIES = {
     'repeat': 'Повтор / дубль', 'omission': 'Пропуск текста',
@@ -260,16 +261,17 @@ def _append_advisory(table, item, no):
           size=9.1, bold=True, color='blue')
     _cell(row.cells[1], CATEGORIES.get(item.get('kind'), 'Проверить звук'),
           size=9.6, bold=True)
-    _cell(row.cells[2], _event_explanation(item), size=8.8)
+    _cell(row.cells[2],
+          ('Короткий импульс, похожий на метку для монтажа.'
+           if item.get('kind') == 'click' else _event_explanation(item)), size=8.8)
     if item.get('kind') == 'stress':
         _extra(row.cells[2],
                'По рукописи: ' + str(item.get('expected', '—')) +
                ' · Распознано: ' + str(item.get('spoken', '—')),
                size=8.7, before=5)
     if item.get('kind') == 'click':
-        _extra(row.cells[2], 'Прослушать в наушниках. Точка отмечена до сотой секунды; '
-               'это подозрение, а не подтверждённый дефект.', size=8.1,
-               color='amber_text', bold=True, before=4)
+        _extra(row.cells[2], 'Прослушать несколько секунд вокруг таймкода.',
+               size=8.1, color='amber_text', before=3)
     if item.get('kind') != 'click':
         _extra(row.cells[2], 'Не подтверждено — прослушать.',
                size=8.2, color='amber_text', bold=True, before=4)
@@ -613,9 +615,14 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
     selected_clicks, click_quality = select_editorial_clicks(
         issues, reviews, start=start, end=end)
     visible_ids = {item.get('id') for item in selected_clicks}
+    sound_ids = {item.get('id') for item in select_actionable_sounds(
+        advisory, reviews, start=start, end=end)}
     advisory = [item for item in advisory
-                if item.get('kind') != 'click'
-                or item.get('id') in visible_ids]
+                if (item.get('kind') == 'click' and item.get('id') in visible_ids)
+                or (item.get('kind') in ('sound_event','clipping','hum','hiss','level_jump')
+                    and item.get('id') in sound_ids)
+                or item.get('kind') not in (
+                    'click','sound_event','clipping','hum','hiss','level_jump')]
 
     if scope == 'essential':
         # Include only a tiny, clearly UNCONFIRMED lexical-stress queue in
@@ -636,7 +643,9 @@ def generate_report(path: Path, project: dict, issues: list[dict], start: float,
         # report. Raw low-confidence spikes stay in project data.
         clicks = [item for item in advisory
                   if item.get('kind') == 'click']
-        advisory = clicks + stress_candidates[:6 if final else 3]
+        sounds = [item for item in advisory
+                  if item.get('kind') in ('sound_event','clipping','hum','hiss','level_jump')]
+        advisory = clicks + sounds + stress_candidates[:6 if final else 3]
         # The default file is the narrator's *action list*, not a dump of
         # recognition guesses. Dangerous omissions, negations, and boundary
         # warnings remain visible even without independent confirmation.
