@@ -14,15 +14,15 @@ import os
 import re
 import subprocess
 import time
+import sys
+from pathlib import Path
 
-RELEASE_SOURCE_RUNS = frozenset({
-    47080594094,  # Native Mac M4 and Windows for Beta 2
-    47080594078,  # Matched Intel/Linux preview bundle
-    47084457694,  # Core release publisher
-    47084457677,  # Optional-platform publisher for the same source
-    47084967388,  # Successful release-page curation
-    47085769303,  # Successful merged-branch cleanup
-})
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from scripts.curate_releases import TAG, validate_live_release
+
+# Preserve every Actions run that produced the current exact stable release
+# from its Git commit, rather than permanently pinning obsolete Beta 2 runs.
+RELEASE_SOURCE_RUNS = frozenset()
 KEEP_NEWEST = 65
 KEEP_PER_WORKFLOW_SUCCESS = 2
 KEEP_PER_WORKFLOW_FAILURE = 2
@@ -63,7 +63,7 @@ def all_runs(repo: str) -> list[dict]:
     raise RuntimeError("Actions run pagination limit exceeded; refuse cleanup")
 
 
-def classify(runs: list[dict]) -> tuple[list[dict], list[dict]]:
+def classify(runs: list[dict], protected_sha: str | None = None) -> tuple[list[dict], list[dict]]:
     """Most recent 65 + pinned releases + 2 successes/failures per workflow."""
     if len(runs) != len({r.get("id") for r in runs}):
         raise RuntimeError("Duplicate Actions run IDs")
@@ -71,6 +71,9 @@ def classify(runs: list[dict]) -> tuple[list[dict], list[dict]]:
                                            int(x.get("id", 0))), reverse=True)
     kept = set(int(x["id"]) for x in ordered[:KEEP_NEWEST])
     kept.update(RELEASE_SOURCE_RUNS)
+    if protected_sha:
+        kept.update(int(q["id"]) for q in ordered
+                    if q.get("head_sha") == protected_sha)
     by_workflow = defaultdict(lambda: {"success": 0, "failure": 0})
     for run in ordered:
         rid = int(run["id"])
@@ -109,25 +112,17 @@ def classify(runs: list[dict]) -> tuple[list[dict], list[dict]]:
 def clean(repo: str, *, apply: bool = False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Invalid repository")
-    data = gh(repo, "releases/tags/v2.0.0-beta.4")
-    if (data.get("draft") is not False or
-            data.get("tag_name") != "v2.0.0-beta.4" or
-            data.get("prerelease") is not True):
-        raise RuntimeError("Verified public Beta 2 must exist before pruning logs")
-    required = ("AQC-Setup.exe", "AQC-Model.zip", "AudiobookQC-Mac.dmg")
-    files = {a["name"]: a for a in data.get("assets", [])}
-    for name in required:
-        for n in (name, name + ".sha256"):
-            a = files.get(n)
-            if (not a or a.get("state") != "uploaded"
-                    or not re.fullmatch(r"sha256:[0-9a-f]{64}", a.get("digest") or "")):
-                raise RuntimeError("Missing or unverifiable current release asset " + n)
+    # Full public stable release (including both Macs and both Linux packages)
+    # must match the current main SHA before any history can be pruned.
     source = gh(repo, "commits/main")["sha"]
+    data = gh(repo, f"releases/tags/{TAG}")
+    validate_live_release(data, source)
     runs = all_runs(repo)
-    preserve, remove = classify(runs)
+    preserve, remove = classify(runs, protected_sha=source)
     print("AQC_ACTIONS_HISTORY", "total", len(runs),
           "keep", len(preserve), "old_completed_to_delete", len(remove), flush=True)
-    print("AQC_KEEP_PINNED", sorted(RELEASE_SOURCE_RUNS & {r["id"] for r in preserve}), flush=True)
+    print("AQC_KEEP_RELEASE_SHA_RUNS", source, sum(
+        q.get("head_sha") == source for q in preserve), flush=True)
     print("AQC_PRUNE_RANGE", [r["id"] for r in remove[:10]], flush=True)
     if not apply:
         print("DRY_RUN_NO_DELETION", flush=True)
@@ -173,8 +168,7 @@ def clean(repo: str, *, apply: bool = False):
     still_there = old_ids & {x["id"] for x in final}
     if still_there:
         raise RuntimeError(f"Old runs remain unexpectedly: {len(still_there)}")
-    if gh(repo, "releases/tags/v2.0.0-beta.4").get("draft") is not False:
-        raise RuntimeError("Release status changed after cleanup")
+    validate_live_release(gh(repo, f"releases/tags/{TAG}"), source)
     print("AQC_ACTIONS_HISTORY_CLEAN", "deleted", done,
           "remaining", len(final), flush=True)
     return len(final), done
