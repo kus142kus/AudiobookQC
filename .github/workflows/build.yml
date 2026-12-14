@@ -1,14 +1,8 @@
 # Rebuild native Mac Apple Silicon + Windows x64 alongside preview platforms on the same commit.
-name: Audiobook QC 1.0 RC - offline release assets
+name: AudiobookQC — build Windows and Apple Silicon
 
 on:
   workflow_dispatch:
-    inputs:
-      publish_beta:
-        description: 'Publish a public prerelease after Windows and Mac tests pass'
-        type: boolean
-        required: true
-        default: false
   push:
     branches: [main]
     paths:
@@ -19,7 +13,6 @@ on:
       - 'requirements*.txt'
       - 'run.py'
       - '.github/workflows/build.yml'
-      - '.github/workflows/publish-core.yml'
       - '.github/workflows/publish-all-platforms.yml'
       - 'installer/**'
 
@@ -259,7 +252,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         env:
-          AQC_RELEASE_TAG: v2.0.0-beta.15
+          AQC_RELEASE_TAG: v2.0.0
         run: python scripts/build_installer.py --prepare
       - name: Build one-click Windows installer with automatic model installation
         if: runner.os == 'Windows'
@@ -317,47 +310,3 @@ jobs:
           if-no-files-found: error
           retention-days: 15
 
-  release:
-    name: Publish tested one-click beta (explicit opt-in only)
-    env:
-      AQC_RELEASE_TAG: v2.0.0-beta.15
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_beta == true
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout release docs
-        uses: actions/checkout@v4
-      - name: Collect ALL tested packages from THIS run
-        uses: actions/download-artifact@v4
-        with:
-          pattern: AQC-*
-          merge-multiple: true
-          path: release
-      - name: Resolve release tag from installer (single source of truth)
-        id: release_version
-        shell: bash
-        run: python scripts/verify_release_contract.py --github-output
-      - name: Verify build-produced checksums WITHOUT rewriting them
-        shell: bash
-        run: |
-          python scripts/verify_release_contract.py
-          python scripts/check_release_assets.py --verify \
-            release/AQC-Setup.exe release/AQC-Model.zip release/AudiobookQC-Mac.dmg
-      - name: Publish GitHub public prerelease with direct EXE and DMG links
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.release_version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: AudiobookQC 2.0 Beta — Windows & macOS Apple Silicon
-          body_path: docs/RELEASE_BETA.md
-          draft: false
-          prerelease: true
-          make_latest: false
-          fail_on_unmatched_files: true
-          files: |
-            release/AQC-Setup.exe
-            release/AQC-Model.zip
-            release/AudiobookQC-Mac.dmg
-            release/*.sha256

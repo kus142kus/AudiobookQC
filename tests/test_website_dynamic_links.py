@@ -20,7 +20,8 @@ class WebsiteDownloadTests(unittest.TestCase):
         for required in ("releases?per_page=30", "AQC-Model.zip",
                          "validAsset(", "release.draft", "model.name+'.sha256'",
                          "const core=available.find(coreReady)||null;",
-                         "Number(b.tag_name.split('.').pop())-Number(a.tag_name.split('.').pop())",
+                         "const stable=r=>r&&!r.draft&&r.prerelease===false",
+                         "const available=releases.filter(stable)",
                          "compatible(r,'mac')&&compatible(r,'windows')",
                          "available.find(coreReady)", "available.find(r=>compatible(r,id))",
                          "archive+String(i+1).padStart(2,'0')"):
@@ -49,22 +50,22 @@ class WebsiteDownloadTests(unittest.TestCase):
             harness=r"""
               const fs=require('fs');const assert=require('assert');
               const repo='kus142kus/AudiobookQC';
-              const current='v2.0.0-beta.9',previous='v2.0.0-beta.8',
-                    earlier='v2.0.0-beta.5',preview='v2.0.0-beta.3';
+              const current='v2.0.0',previous='v1.9.9',
+                    earlier='v1.8.0',preview='v1.7.0';
               const hashed='v2.0.0-beta.'+'a'.repeat(40);
               const mode=process.argv[3];
               const mk=(tag,name)=>({name,size:100,browser_download_url:
                  'https://github.com/'+repo+'/releases/download/'+tag+'/'+name});
               const core=['AQC-Setup.exe','AQC-Model.zip','AudiobookQC-Mac.dmg'];
-              const extra=['AudiobookQC-Mac-Intel-PREVIEW.dmg'];
+              const extra=['AudiobookQC-Mac-Intel.dmg'];
               for(const arch of ['x64','ARM64']){
-                const prefix='AudiobookQC-Linux-'+arch+'-PREVIEW';
+                const prefix='AudiobookQC-Linux-'+arch;
                 extra.push(prefix+'-INSTALL.sh',prefix+'-Setup.deb',
                            prefix+'.tar.gz.part01',prefix+'.tar.gz.part02');
               }
               const complete=core.concat(extra).flatMap(name=>[name,name+'.sha256']);
               const coreOnly=core.flatMap(name=>[name,name+'.sha256']);
-              const release=(tag,assetNames)=>({tag_name:tag,prerelease:true,draft:false,
+              const release=(tag,assetNames)=>({tag_name:tag,prerelease:tag.includes('-'),draft:false,
                  published_at:'2026-12-03T11:00:00Z',
                  assets:assetNames.map(n=>mk(tag,n))});
               const releases=[release(hashed,complete)];
@@ -104,8 +105,8 @@ class WebsiteDownloadTests(unittest.TestCase):
                     else assert(elements[id].href.includes('/'+expectedExtra+'/'),id);
                   }
                   if(expectedCore){
-                    const version=expectedCore.match(/beta[.]([0-9]+)$/)[1];
-                    assert(elements['release-status'].textContent.includes('Beta '+version));
+                    const version=expectedCore.slice(1);
+                    assert(elements['release-status'].textContent.includes(version));
                   }else{
                     assert(elements['release-status'].textContent.includes('недоступен'));
                   }

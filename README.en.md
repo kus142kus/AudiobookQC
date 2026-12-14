@@ -4,7 +4,7 @@
 
 **Audiobook QC** is a local desktop tool for audiobook narrators, editors, and publishers. It compares a spoken recording against the manuscript and produces **time-coded Word reports** containing possible misread words, omissions, substitutions, repeats, and selected audio-quality warnings.
 
-> **Status: AudiobookQC 2.0 Beta 15 (preview; not a stable release).** The release pipeline builds Windows x64 and Apple Silicon macOS, with separately CI-verified experimental macOS Intel and Linux x64/ARM64 packages. Platform availability depends on the corresponding published release assets. Real-device validation and independently measured detection accuracy remain incomplete.
+> **Status: AudiobookQC 2.0.0 full release for verified native desktop platforms.** The release pipeline builds Windows x64 and Apple Silicon macOS, with separately CI-verified experimental macOS Intel and Linux x64/ARM64 packages. Platform availability depends on the corresponding published release assets. Real-device validation and independently measured detection accuracy remain incomplete.
 
 ## Features
 
@@ -21,12 +21,12 @@
 | --- | --- | --- |
 | Windows 10/11 x64 (Intel/AMD) | CI passed; user testing underway | `AQC-Setup.exe` |
 | macOS Apple Silicon (M1–M5, incl. M4) | DMG built; real M4 test pending | `AudiobookQC-Mac.dmg` |
-| Linux x64 | CI-tested preview, device testing pending | `AudiobookQC-Linux-x64-PREVIEW-Setup.deb` / `-INSTALL.sh` when published |
-| Linux ARM64 | CI-tested preview, device testing pending | `AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb` / `-INSTALL.sh` when published |
-| macOS Intel | Experimental native CI-tested build, not notarized | `AudiobookQC-Mac-Intel-PREVIEW.dmg` when published |
+| Linux x64 | Native CI-tested release, device testing pending | `AudiobookQC-Linux-x64-Setup.deb` / `-INSTALL.sh` when published |
+| Linux ARM64 | CI-tested preview, device testing pending | `AudiobookQC-Linux-ARM64-Setup.deb` / `-INSTALL.sh` when published |
+| macOS Intel | Native CI-tested release, not notarized | `AudiobookQC-Mac-Intel.dmg` when published |
 | Windows ARM64 | No validated native build | Unavailable |
 
-**Download from [GitHub Releases](https://github.com/kus142kus/AudiobookQC/releases), not from the source-code ZIP.** Select the newest complete release with the file for your platform and matching checksums. For Windows, download the **EXE only**; the installer manages `AQC-Model.zip` automatically. For Apple Silicon, download the **DMG only**. The app may trigger OS security warnings because a public code-signing/notarization process is not yet in place.
+**Download from [GitHub Releases](https://github.com/kus142kus/AudiobookQC/releases), not from the source-code ZIP.** Select the latest stable complete release with the file for your platform and matching checksums. For Windows, download the **EXE only**; the installer manages `AQC-Model.zip` automatically. For Apple Silicon, download the **DMG only**. The app may trigger OS security warnings because a public code-signing/notarization process is not yet in place.
 
 [Installation (RU)](docs/Установка-в-общем-доступе.md) · [User guide (RU)](docs/Руководство-пользователя.md) · [FAQ (RU)](docs/Частые-вопросы.md) · [Additional platform trials (RU)](docs/Дополнительные-платформы.md) · [Platform roadmap](docs/Платформы-и-план.md)
 

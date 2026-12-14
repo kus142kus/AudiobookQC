@@ -74,17 +74,23 @@ class OneClickInstallerTests(unittest.TestCase):
         self.assertIn('@@MODEL_SHA@@',s)
         self.assertIn('@@MODEL_BIN_SHA@@',s)
 
-    def test_windows_public_setup_single_download_and_explicit_publish(self):
-        s=(ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
-        self.assertIn('build_installer.py --test-inno',s)
-        self.assertLess(s.index('build_installer.py --test-inno'),s.index('Download and checksum BOTH models'))
-        self.assertIn('build_installer.py --prepare',s)
-        self.assertIn('build_installer.py --compile',s)
-        self.assertIn('release/AQC-Setup.exe',s)
-        self.assertIn('release/AQC-Model.zip',s)
-        self.assertIn('publish_beta',s)
-        self.assertIn('needs: build',s)
-        self.assertIn('prerelease: true',s)
+    def test_windows_public_setup_single_download_and_atomic_stable_publisher(self):
+        build=(ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
+        publisher=(ROOT/'.github/workflows/publish-all-platforms.yml').read_text(encoding='utf-8')
+        self.assertIn('build_installer.py --test-inno',build)
+        self.assertLess(build.index('build_installer.py --test-inno'),
+                        build.index('Download and checksum BOTH models'))
+        self.assertIn('build_installer.py --prepare',build)
+        self.assertIn('build_installer.py --compile',build)
+        self.assertIn('dist/AQC-Setup.exe',build)
+        self.assertIn('dist/AQC-Model.zip',build)
+        self.assertNotIn('\n  release:\n',build)
+        self.assertIn('AQC_RELEASE_TAG: v2.0.0',publisher)
+        self.assertIn('needs: [resolve, draft, upload]',publisher)
+        self.assertIn('AQC-Setup.exe',publisher)
+        self.assertIn('AQC-Model.zip',publisher)
+        self.assertIn('AudiobookQC-Mac-Intel.dmg',publisher)
+
 
 
 if __name__=='__main__': unittest.main()

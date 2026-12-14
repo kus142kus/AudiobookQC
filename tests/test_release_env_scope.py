@@ -13,7 +13,7 @@ WORKFLOW = (ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8')
 
 class BuildReleaseEnvironmentTests(unittest.TestCase):
     def test_job_does_not_override_source_release_contract(self):
-        before_release_job = WORKFLOW.split('\n  release:\n',1)[0]
+        before_release_job = WORKFLOW
         build_header = before_release_job.split('\n    strategy:\n',1)[0]
         self.assertNotIn('AQC_RELEASE_TAG:', build_header)
         # Regression tests must execute without an overriding tag.
@@ -22,12 +22,14 @@ class BuildReleaseEnvironmentTests(unittest.TestCase):
         self.assertNotIn('AQC_RELEASE_TAG:', tests_step)
 
     def test_windows_package_matches_publisher_tag(self):
-        before_release_job, release_job = WORKFLOW.split('\n  release:\n',1)
+        before_release_job = WORKFLOW
+        release_job = (ROOT / '.github/workflows/publish-all-platforms.yml').read_text('utf-8')
         prepare = before_release_job.split('      - name: Prepare Windows model ZIP and application core automatically',1)[1]
         prepare = prepare.split('      - name:',1)[0]
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.15",prepare)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0",prepare)
         self.assertIn("run: python scripts/build_installer.py --prepare",prepare)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.15",release_job)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0",release_job)
+        self.assertNotIn('\n  release:\n', WORKFLOW)
 
     def test_source_default_still_passes_offline_release_contract(self):
         from scripts.verify_release_contract import check

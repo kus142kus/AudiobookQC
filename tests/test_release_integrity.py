@@ -24,7 +24,7 @@ contract = load('verify_release_contract')
 
 class ReleaseIntegrityTests(unittest.TestCase):
     def test_tag_matches_real_release_workflow(self):
-        self.assertEqual(contract.check(), 'v2.0.0-beta.15')
+        self.assertEqual(contract.check(), 'v2.0.0')
 
     def test_tamper_detected_without_overwriting_sidecar(self):
         with tempfile.TemporaryDirectory() as d:
@@ -74,10 +74,13 @@ class ReleaseIntegrityTests(unittest.TestCase):
                 checker.inspect_asset(path)
 
     def test_ci_release_step_is_verify_not_recompute(self):
-        data = (ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8')
-        block = data.split('name: Verify build-produced checksums WITHOUT rewriting them')[1]
-        self.assertIn('check_release_assets.py --verify',block)
-        self.assertNotIn('sha256sum -c ',block)
+        data = (ROOT/'.github/workflows/publish-all-platforms.yml').read_text(encoding='utf-8')
+        block = data.split('name: Verify exact original SHA256 and GitHub asset size')[1]
+        block = block.split('name: Rename verified native optional packages')[0]
+        self.assertIn('Original SHA256 checksum mismatch',block)
+        self.assertIn('sidecar.read_text',block)
+        self.assertIn('check_release_assets.py',block)
+        self.assertNotIn('sidecar.write_text',block)
 
 
 if __name__ == '__main__':

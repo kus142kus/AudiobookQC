@@ -36,24 +36,22 @@ def check(root: Path = ROOT) -> str:
     if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?', selected_tag):
         raise ValueError(f'Invalid AQC_RELEASE_TAG override: {selected_tag!r}')
     text = workflow.read_text(encoding='utf-8')
-    found = re.findall(r'^\s+tag_name:\s*(.+?)\s*$', text, flags=re.M)
-    if found != [TAG_EXPRESSION]:
-        raise ValueError('RELEASE TAG CONTRACT FAILED: workflow must use the installer-derived version. '
-                         f'Installer={tags[0]!r}; workflow tag_name={found!r}. '
-                         'Most likely the hidden .github/workflows/build.yml was not replaced. '
-                         'Upload the FULL source including hidden .github, then verify the workflow file on GitHub.')
-    if len(re.findall(r'^\s+id:\s*release_version\s*$', text, flags=re.M)) != 1:
-        raise ValueError('Release version output step must have exactly one id: release_version')
-    if len(re.findall(r'^\s+run:\s*python scripts/verify_release_contract\.py --github-output\s*$', text, flags=re.M)) != 1:
-        raise ValueError('Release version must come from verified installer source and GITHUB_OUTPUT')
-    release_block = text.split('\n  release:', 1)
-    if len(release_block) != 2:
-        raise ValueError('Missing release job')
-    release = release_block[1]
-    if ('needs: build' not in release or 'prerelease: true' not in release or
-            'inputs.publish_beta == true' not in release or 'default: false' not in text or
-            'target_commitish: ${{ github.sha }}' not in release):
-        raise ValueError('Release must be an explicit prerelease opt-in tied to the built commit')
+    if re.search(r'^\s+tag_name:', text, flags=re.M):
+        raise ValueError('Core build must not publish incomplete releases')
+    if '\n  release:' in text:
+        raise ValueError('Core build must not contain a standalone release job')
+    tags_in_build = re.findall(r'^\s+AQC_RELEASE_TAG:\s*(\S+)\s*$', text, flags=re.M)
+    if tags_in_build != [tags[0]]:
+        raise ValueError('Release tag in build must match the installer source')
+    publisher = root / '.github/workflows/publish-all-platforms.yml'
+    if not publisher.is_file():
+        raise FileNotFoundError('Missing canonical all-platform publisher workflow')
+    pub = publisher.read_text(encoding='utf-8')
+    pub_tags = re.findall(r'^\s+AQC_RELEASE_TAG:\s*(\S+)\s*$', pub, flags=re.M)
+    if (pub_tags != [tags[0]] or
+            'AudiobookQC-Mac-Intel-PREVIEW.dmg' not in pub or
+            'AQC-Linux-ARM64-PREVIEW' not in pub):
+        raise ValueError('Canonical publisher must use the exact source tag and full OS matrix')
     print('AQC_RELEASE_CONTRACT_OK', selected_tag, flush=True)
     return selected_tag
 

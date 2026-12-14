@@ -2,18 +2,18 @@
 # Does not change the existing Windows/Apple Silicon build or preview workflows.
 # Reuses verified artifacts from a common source commit. If none are available,
 # runs both build workflows on the current main commit and checks their results.
-name: Publish AudiobookQC - Windows macOS Linux
+name: AudiobookQC — publish stable release for every verified OS
 
 on:
+  workflow_run:
+    workflows: ['AudiobookQC — build Windows and Apple Silicon', 'Audiobook QC - additional platforms PREVIEW']
+    types: [completed]
   workflow_dispatch:
     inputs:
       source_sha:
         description: 'Optional previously tested 40-digit source SHA for safe release recovery'
         required: false
         type: string
-  # Kept for explicit disaster recovery only. Automatic optional publication
-  # is handled by publish-verified-previews.yml after the primary core release
-  # and platform-specific offline inference tests succeed.
 
 permissions:
   contents: write
@@ -164,12 +164,12 @@ jobs:
           PY
 
   draft:
-    name: Prepare hidden prerelease
+    name: Prepare hidden full release
     needs: resolve
     if: needs.resolve.outputs.source_sha != ''
     runs-on: ubuntu-24.04
     env:
-      AQC_RELEASE_TAG: v2.0.0-beta.15
+      AQC_RELEASE_TAG: v2.0.0
     permissions:
       contents: write
     outputs:
@@ -195,15 +195,15 @@ jobs:
           cat > "$RUNNER_TEMP/aqc-release-notes.md" <<'NOTES'
           # AudiobookQC - cross-platform release candidate
 
-          **AudiobookQC 2.0 Beta**: experimental prerelease. Neural recognition accuracy has not been measured on the user's actual audiobook.
+          **AudiobookQC 2.0.0**: release built from the same commit on verified native CI runners. Neural recognition accuracy has not been independently measured on the user's actual audiobook.
 
           | System | Download | Status |
           | --- | --- | --- |
           | Windows 10/11 x64 | `AQC-Setup.exe` | Automated build and install tests |
           | macOS Apple Silicon (M1 and newer) | `AudiobookQC-Mac.dmg` | Automated build and DMG validation |
-          | macOS Intel | `AudiobookQC-Mac-Intel-PREVIEW.dmg` | Experimental CI-tested build |
-          | Linux x64 | `AudiobookQC-Linux-x64-PREVIEW.tar.gz` | Experimental portable archive |
-          | Linux ARM64 | `AudiobookQC-Linux-ARM64-PREVIEW.tar.gz` | Experimental portable archive |
+          | macOS Intel | `AudiobookQC-Mac-Intel.dmg` | Native Intel CI-tested build |
+          | Linux x64 | `AudiobookQC-Linux-x64-Setup.deb` or `-INSTALL.sh` | Native Linux CI-tested package |
+          | Linux ARM64 | `AudiobookQC-Linux-ARM64-Setup.deb` or `-INSTALL.sh` | Native Linux CI-tested package |
 
           Windows setup downloads its verified `AQC-Model.zip` automatically during installation.
           The model ZIP is included as a support asset; users normally need only the EXE.
@@ -234,21 +234,27 @@ jobs:
           - artifact: AQC-Setup
             group: core
             filename: AQC-Setup.exe
+            stable_name: AQC-Setup.exe
           - artifact: AQC-Model
             group: core
             filename: AQC-Model.zip
+            stable_name: AQC-Model.zip
           - artifact: AQC-Mac-M4
             group: core
             filename: AudiobookQC-Mac.dmg
+            stable_name: AudiobookQC-Mac.dmg
           - artifact: AQC-Mac-Intel-PREVIEW
             group: preview
             filename: AudiobookQC-Mac-Intel-PREVIEW.dmg
+            stable_name: AudiobookQC-Mac-Intel.dmg
           - artifact: AQC-Linux-x64-PREVIEW
             group: preview
             filename: AudiobookQC-Linux-x64-PREVIEW.tar.gz
+            stable_name: AudiobookQC-Linux-x64.tar.gz
           - artifact: AQC-Linux-ARM64-PREVIEW
             group: preview
             filename: AudiobookQC-Linux-ARM64-PREVIEW.tar.gz
+            stable_name: AudiobookQC-Linux-ARM64.tar.gz
     steps:
       # Use current, reviewed release tooling; binary artifacts remain pinned
       # to needs.resolve.outputs.source_sha and are SHA256 verified separately.
@@ -298,10 +304,30 @@ jobs:
                               str(binary)], check=True)
           print('VERIFIED_FOR_PUBLIC_RELEASE', name, size, digest, flush=True)
           PY
+      - name: Rename verified native optional packages for the non-beta release
+        env:
+          ORIGINAL: ${{ matrix.filename }}
+          STABLE: ${{ matrix.stable_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.release_chunks import sidecar
+          root=Path(os.environ['RUNNER_TEMP'])/'aqc-asset'
+          original=root/os.environ['ORIGINAL']
+          stable=root/os.environ['STABLE']
+          if original != stable:
+              if stable.exists():
+                  raise ValueError('Refusing to overwrite stable package')
+              original.rename(stable)
+              original.with_name(original.name+'.sha256').unlink()
+              sidecar(stable)
+              print('NATIVE_ASSET_RENAMED_AFTER_HASH_VERIFICATION', stable.name, flush=True)
+          PY
       - name: Prepare upload list, splitting oversized Linux archives
         shell: bash
         env:
-          FILENAME: ${{ matrix.filename }}
+          FILENAME: ${{ matrix.stable_name }}
           TAG: ${{ needs.draft.outputs.tag }}
         run: |
           set -euo pipefail
@@ -312,6 +338,9 @@ jobs:
               --tag "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --manifest "$manifest"
+            python -m scripts.stable_linux_deb \
+              --source "$RUNNER_TEMP/aqc-asset/$FILENAME" \
+              --tag "$TAG" --repo "$GITHUB_REPOSITORY" --manifest "$manifest"
           else
             printf '%s\n' "$RUNNER_TEMP/aqc-asset/$FILENAME" \
                            "$RUNNER_TEMP/aqc-asset/$FILENAME.sha256" > "$manifest"
@@ -370,17 +399,17 @@ jobs:
           release = json.loads(p.read_text(encoding='utf-8'))
           tag = os.environ['TAG']
           sha = os.environ['SHA']
-          if not release['prerelease']:
-              raise ValueError('Refusing to modify a stable release')
+          if release['prerelease'] is not False or release['draft'] is not True:
+              raise ValueError('Stable release must remain unpublished until all assets pass')
           if release.get('target_commitish') != sha:
               raise ValueError('Release target SHA changed, publication blocked')
           import re
           core = ['AQC-Setup.exe', 'AQC-Model.zip',
-                  'AudiobookQC-Mac.dmg','AudiobookQC-Mac-Intel-PREVIEW.dmg']
+                  'AudiobookQC-Mac.dmg','AudiobookQC-Mac-Intel.dmg']
           wanted = set(core + [p+'.sha256' for p in core])
           found = {a['name']: a for a in release['assets']}
           for platform in ('x64', 'ARM64'):
-              prefix = f'AudiobookQC-Linux-{platform}-PREVIEW'
+              prefix = f'AudiobookQC-Linux-{platform}'
               installer = prefix+'-INSTALL.sh'
               parts = sorted(n for n in found if re.fullmatch(
                   re.escape(prefix)+r'\.tar\.gz\.part\d{2}', n))
@@ -389,7 +418,7 @@ jobs:
               expected = [prefix+f'.tar.gz.part{i:02d}' for i in range(1,len(parts)+1)]
               if parts != expected:
                   raise ValueError(f'Noncontiguous Linux parts for {platform}')
-              for p in parts+[installer]:
+              for p in parts+[installer,prefix+'-Setup.deb']:
                   wanted.add(p)
                   wanted.add(p+'.sha256')
           if set(found) != wanted:

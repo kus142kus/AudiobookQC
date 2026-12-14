@@ -16,11 +16,7 @@ import subprocess
 
 
 def _installer_release_tag() -> str:
-    """Read the exact tag used by the installer, without importing its build code.
-
-    Curation must never pin an old version (as happened with Beta 4 after
-    Beta 7 shipped). A malformed or ambiguous source version fails CLOSED.
-    """
+    """Only allow the source-pinned stable version to authorize beta deletion."""
     filename = Path(__file__).with_name("build_installer.py")
     tree = ast.parse(filename.read_text(encoding="utf-8"), filename=str(filename))
     values = [
@@ -30,54 +26,50 @@ def _installer_release_tag() -> str:
         and any(isinstance(target, ast.Name) and target.id == "RELEASE_TAG"
                 for target in node.targets)
     ]
-    if (len(values) != 1 or not isinstance(values[0], str)
-            or not re.fullmatch(r"v2\.0\.0-beta\.[1-9][0-9]*", values[0])):
-        raise RuntimeError("Curation requires exactly one numeric installer RELEASE_TAG")
+    if len(values) != 1 or values[0] != "v2.0.0":
+        raise RuntimeError("Stable curation requires a single v2.0.0 installer release tag")
     return values[0]
 
 
 TAG = _installer_release_tag()
-BETA_NUMBER = TAG.rsplit(".", 1)[-1]
-TITLE = f"AudiobookQC 2.0 Beta {BETA_NUMBER} — macOS, Windows и Linux"
+TITLE = "AudiobookQC 2.0.0 — Windows, macOS и Linux"
 REQUIRED = (
     "AQC-Setup.exe", "AQC-Setup.exe.sha256",
     "AQC-Model.zip", "AQC-Model.zip.sha256",
     "AudiobookQC-Mac.dmg", "AudiobookQC-Mac.dmg.sha256",
+    "AudiobookQC-Mac-Intel.dmg", "AudiobookQC-Mac-Intel.dmg.sha256",
 )
-# These are obsolete pre-release artifacts only. Never touch stable, unfamiliar,
-# draft, or future named releases (even if their name happens to mention AQC).
+# Never remove stable releases, drafts, or an unknown release family.
 OBSOLETE = re.compile(
     r"^(?:v1\.0\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v2\.0\.0-beta\.(?:[1-9][0-9]*|[0-9a-f]{40}))$"
 )
-NOTES = f"""# AudiobookQC 2.0 Beta {BETA_NUMBER} — проверка озвучки аудиокниг
+NOTES = """# AudiobookQC 2.0.0 — офлайн-проверка озвучки аудиокниг
 
-Бесплатная локальная предварительная версия. Сравнивает аудио с рукописью,
-выделяет значимые оговорки и пропуски и создаёт отчёт Word с таймкодами.
+Полный релиз для Windows x64, macOS Apple Silicon и Intel, Linux x64 и ARM64.
+Пакеты собраны и проверены на нативных машинах GitHub Actions с одинаковым
+исходным коммитом. Результаты распознавания не являются доказанными ошибками:
+каждое замечание нужно прослушивать. Независимый замер точности на всех реальных
+аудиокнигах и тесты на компьютерах всех пользователей не выполнены.
 
-### Скачать
+### Установочные файлы
+- **Windows x64:** AQC-Setup.exe. Во время установки с проверкой SHA-256
+  автоматически загружается AQC-Model.zip из этого же релиза.
+- **Mac Apple Silicon:** AudiobookQC-Mac.dmg.
+- **Mac Intel:** AudiobookQC-Mac-Intel.dmg.
+- **Ubuntu/Debian x64 или ARM64:** соответствующий
+  AudiobookQC-Linux-*-Setup.deb. При первом запуске потребуется загрузка
+  проверенного архива с моделями (~3 ГБ).
+- **Другие дистрибутивы Linux:** соответствующий
+  AudiobookQC-Linux-*-INSTALL.sh, который проверяет хэши загружаемых частей.
+- **Windows ARM64:** нативного дистрибутива нет. Запуск x64 установщика через
+  эмуляцию не означает полноценную поддержку приложения.
 
-- **Mac M1/M2/M3/M4 (Apple Silicon):** `AudiobookQC-Mac.dmg`. Открой DMG,
-  перетащи приложение в «Программы». Модели уже внутри.
-- **Windows 10/11 x64:** `AQC-Setup.exe`. Установщик сам скачает и проверит
-  `AQC-Model.zip` из ЭТОГО релиза. Скачивать ZIP вручную не нужно.
-- Файлы `.sha256` нужны для проверки целостности, не для установки.
-- Если присутствуют Mac Intel или Linux с пометкой `PREVIEW`, это
-  экспериментальные пакеты, не подтверждённые на компьютере пользователя.
-
-### Важно
-
-Beta — не подтверждённая полностью точная программа. Whisper и GigaAM
-могут ошибаться; найденные места нужно прослушивать. Проверка ударений
-экспериментальная и показывает неподтверждённые подсказки, а не диагноз
-дикторской ошибки. Точность/полнота на записи отца не измерены.
-Mac-приложение может быть без Apple Developer ID/нотариализации; не
-отключай системную защиту целиком.
-
-Исходный код и отчёты остаются у пользователя; облачная отправка аудио
-не требуется после установки.
+Mac DMG может не иметь Apple Developer ID и нотариализации. Не отключайте
+системную защиту ради установки; проверяйте источник и целостность скачивания.
 """
+
 
 
 def gh_api(repo: str, suffix: str, *, method: str = "GET",
@@ -93,28 +85,36 @@ def gh_api(repo: str, suffix: str, *, method: str = "GET",
 def validate_live_release(release: dict, sha: str) -> None:
     if (release.get("tag_name") != TAG or
             release.get("target_commitish") != sha or
-            release.get("prerelease") is not True or
+            release.get("prerelease") is not False or
             release.get("draft") is not False or
             not release.get("published_at")):
-        raise RuntimeError(f"The exact current tested public {TAG} release is not ready")
+        raise RuntimeError("Exact stable public release is not ready")
     assets = release.get("assets", [])
     names = [a.get("name") for a in assets]
     if len(names) != len(set(names)):
         raise RuntimeError("Duplicate release asset names")
     by_name = {a["name"]: a for a in assets}
-    for name in REQUIRED:
-        item = by_name.get(name)
-        if not item or item.get("state") != "uploaded":
-            raise RuntimeError(f"Missing fully uploaded release asset: {name}")
-        size, digest = item.get("size", 0), item.get("digest")
-        if (not isinstance(size, int) or
-                not 0 < size < 2 * 1024**3 or
-                not isinstance(digest, str) or
-                not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
-            raise RuntimeError(f"Missing trustworthy size/hash metadata: {name}")
-        if name.endswith(".sha256") and size > 1024:
-            raise RuntimeError(f"Unexpected checksum file size: {name}")
-    # Deliberately do not claim acoustic precision from presence of assets.
+    def healthy(name: str) -> bool:
+        a = by_name.get(name)
+        return bool(a and a.get("state") == "uploaded"
+                    and isinstance(a.get("size"), int)
+                    and 0 < a["size"] < 2 * 1024**3
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}",
+                                     a.get("digest") or ""))
+    expected = list(REQUIRED)
+    for arch in ("x64", "ARM64"):
+        prefix = f"AudiobookQC-Linux-{arch}"
+        parts = sorted(n for n in names if isinstance(n, str) and
+                       re.fullmatch(re.escape(prefix)+r"\.tar\.gz\.part[0-9]{2}",n))
+        if not parts or len(parts) > 40 or parts != [
+                prefix+f".tar.gz.part{i:02d}" for i in range(1,len(parts)+1)]:
+            raise RuntimeError("Missing or incomplete Linux archive: "+arch)
+        for name in parts+[prefix+"-INSTALL.sh",prefix+"-Setup.deb"]:
+            expected.extend((name,name+".sha256"))
+    for name in expected:
+        if not healthy(name):
+            raise RuntimeError("Missing fully uploaded stable release asset: "+name)
+
 
 
 def removable_releases(releases: list[dict], protected_id: int) -> list[dict]:
@@ -124,9 +124,7 @@ def removable_releases(releases: list[dict], protected_id: int) -> list[dict]:
         if (item.get("id") != protected_id
                 and item.get("draft") is False
                 and item.get("prerelease") is True
-                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)
-                and (not re.fullmatch(r"v2\.0\.0-beta\.[1-9][0-9]*", tag)
-                     or int(tag.rsplit(".", 1)[-1]) < int(BETA_NUMBER))):
+                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)):
             selected.append(item)
     return selected
 

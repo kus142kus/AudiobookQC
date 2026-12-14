@@ -29,13 +29,12 @@ class NumericReleaseContract(unittest.TestCase):
     def test_release_cleanup_cannot_race_optional_platform_publisher(self):
         obj=workflow('curate-releases.yml')
         self.assertEqual(obj['on']['workflow_run']['workflows'],
-                         ['Publish AudiobookQC core automatic',
-                          'AudiobookQC — publish verified extra OS packages'])
+                         ['AudiobookQC — publish stable release for every verified OS'])
         # The optional OS publisher is permitted to trigger curation only
         # AFTER the readiness gate confirms every Mac/Windows/Linux asset.
         self.assertIn("steps.readiness.outputs.ready == 'true'",
                       str(obj['jobs']['curate']['steps']))
-        self.assertIn("DEFER_CURATION_UNTIL_MAC_WINDOWS_INTEL_LINUX_ALL_VERIFIED",
+        self.assertIn("STABLE_CURATION_READY",
                       (W/'curate-releases.yml').read_text(encoding='utf-8'))
         # No legacy "open a magic issue" trigger: it could launch a
         # destructive curation on unrelated issue submissions.
@@ -49,9 +48,8 @@ class NumericReleaseContract(unittest.TestCase):
                       str(obj['jobs']['curate']['steps']))
 
     def test_future_publishers_carry_draft_id_across_jobs(self):
-        core=(W/'publish-core.yml').read_text(encoding='utf-8')
+        self.assertFalse((W/'publish-core.yml').exists())
         full=(W/'publish-all-platforms.yml').read_text(encoding='utf-8')
-        self.assertGreaterEqual(core.count('--id-file "$RUNNER_TEMP/aqc-core-draft-id"'),3)
         self.assertIn('release_id: $'+'{{ steps.release.outputs.release_id }}',full)
         self.assertGreaterEqual(full.count('--release-id "$RELEASE_ID"'),2)
         self.assertIn("release_id=int(os.environ['RELEASE_ID'])",full)

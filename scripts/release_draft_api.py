@@ -22,6 +22,10 @@ TAG_RE = re.compile(r'^v[0-9][A-Za-z0-9._-]{1,120}$')
 SHA_RE = re.compile(r'^[a-f0-9]{40}$')
 
 
+def is_prerelease(tag: str) -> bool:
+    return '-' in tag
+
+
 def sha256(path: Path) -> str:
     with Path(path).open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -29,7 +33,7 @@ def sha256(path: Path) -> str:
 
 def validate_release(release: dict, tag: str, commit_sha: str) -> None:
     if (release.get('tag_name') != tag or release.get('target_commitish') != commit_sha
-            or release.get('prerelease') is not True):
+            or release.get('prerelease') is not is_prerelease(tag)):
         raise ValueError('Release tag/source SHA/prerelease mismatch')
     if not isinstance(release.get('id'), int):
         raise ValueError('Release has no numeric ID')
@@ -127,10 +131,9 @@ def get_release(repo: str, tag: str, commit_sha: str, *,
     elif create:
         release = cli_api(f'repos/{repo}/releases', method='POST', fields=[
             'tag_name=' + tag, 'target_commitish=' + commit_sha,
-            'name=' + ('AudiobookQC 2.0 Beta 4 — Mac (M1–M4) / Windows x64'
-                      if tag == 'v2.0.0-beta.4' else 'AudiobookQC ' + tag + ' (test release)'),
+            'name=' + ('AudiobookQC ' + tag + (' (test release)' if is_prerelease(tag) else ' — Windows, macOS, Linux')),
             'body=' + notes,
-            'draft=true', 'prerelease=true'
+            'draft=true', 'prerelease=' + str(is_prerelease(tag)).lower()
         ])
     else:
         raise ValueError('Release does not exist after bounded retries: ' + tag)
@@ -184,7 +187,7 @@ def publish_by_id(repo: str, release: dict, *, local: Path | None = None,
         print('ALREADY_PUBLIC_AND_VERIFIED', fresh['tag_name'], flush=True)
         return fresh
     updated = cli_api(f'repos/{repo}/releases/{fresh["id"]}', method='PATCH',
-                      fields=['draft=false', 'prerelease=true'])
+                      fields=['draft=false', 'prerelease=' + str(is_prerelease(fresh['tag_name'])).lower()])
     validate_release(updated, release['tag_name'], release['target_commitish'])
     if updated['draft']:
         raise RuntimeError('Release remained a draft after API publication')
