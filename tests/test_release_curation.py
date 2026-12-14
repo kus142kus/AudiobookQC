@@ -39,6 +39,8 @@ class DummyAPI:
             sample_release(17,"v2.0.0-beta.17",draft=True),
         ]
         self.calls=[]
+        self.patch_fields=[]
+        self.protected["body"]="Detailed platform installation and support URLs"
     def __call__(self,repo,suffix,*,method="GET",fields=None):
         self.calls.append((method,suffix))
         if suffix=="commits/main": return {"sha":self.current}
@@ -48,6 +50,7 @@ class DummyAPI:
             id=int(suffix[9:])
             if method=="PATCH":
                 if id!=100:raise ValueError("Unexpected patch")
+                self.patch_fields.append(fields)
                 self.protected.update(fields or {})
                 return copy.deepcopy(self.protected)
             if method=="DELETE":
@@ -93,6 +96,8 @@ class SafeStableCurationTests(unittest.TestCase):
         self.assertEqual(set(deleted),{"v2.0.0-beta.4","v2.0.0-beta.8",
              "v2.0.0-beta.15","v2.0.0-beta."+"b"*40,"v1.0.0-rc.2"})
         self.assertEqual(api.protected["name"],curate.TITLE)
+        self.assertEqual(api.protected["body"],"Detailed platform installation and support URLs")
+        self.assertTrue(all(fields is None or "body" not in fields for fields in api.patch_fields))
         self.assertTrue(any(x["tag_name"]=="v2.1.0" for x in api.old))
         self.assertTrue(any(x["draft"] for x in api.old))
         self.assertEqual(sum(m=="DELETE" and p.startswith("releases/") for m,p in api.calls),5)
