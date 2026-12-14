@@ -1,4 +1,4 @@
-"""Safeguards for permanent GitHub Actions run deletion."""
+"""Never prune Actions evidence unless the complete public stable OS release exists."""
 import importlib.util
 from pathlib import Path
 import sys
@@ -11,35 +11,40 @@ mod=importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name]=mod
 SPEC.loader.exec_module(mod)
 REPO="kus142kus/AudiobookQC"
+SHA="a"*40
 
 
-def run(rid, status="completed", conclusion="success", workflow=1):
+def run(rid,status="completed",conclusion="success",workflow=1,sha="b"*40):
     return {"id":rid,"created_at":f"2026-01-{rid%25+1:02d}T12:00:00Z",
             "workflow_id":workflow,"name":"work","status":status,
-            "conclusion":conclusion}
+            "conclusion":conclusion,"head_sha":sha}
 
 
-def release():
-    return {"tag_name":"v2.0.0-beta.4","draft":False,"prerelease":True,
+def release(complete=True,sha=SHA):
+    from scripts import curate_releases as curated
+    names=list(curated.REQUIRED)
+    for arch in ("x64","ARM64"):
+        p=f"AudiobookQC-Linux-{arch}"
+        names.extend(n for base in (p+".tar.gz.part01",p+"-INSTALL.sh",p+"-Setup.deb")
+                     for n in (base,base+".sha256"))
+    if not complete:
+        names.remove("AudiobookQC-Mac-Intel.dmg.sha256")
+    return {"tag_name":curated.TAG,"target_commitish":sha,
+            "draft":False,"prerelease":False,"published_at":"2026-12-14T19:00:00Z",
             "assets":[{"name":n,"state":"uploaded","size":80000,
-                       "digest":"sha256:"+"e"*64}
-                      for base in ("AQC-Setup.exe","AQC-Model.zip",
-                                   "AudiobookQC-Mac.dmg")
-                      for n in (base,base+".sha256")]}
+                       "digest":"sha256:"+"e"*64} for n in names]}
 
 
 class ActionsCleanupTests(unittest.TestCase):
-    def test_pins_active_and_important_native_and_success_failure_evidence(self):
-        rows=[run(i, conclusion="failure" if i%7==0 else "success",
+    def test_pins_active_recent_and_current_release_source_evidence(self):
+        rows=[run(i,conclusion="failure" if i%7==0 else "success",
                   workflow=(i%3)+1) for i in range(1,151)]
         rows.append(run(90001,"in_progress",None,workflow=4))
-        rows.append(run(47080594094))
-        rows.append(run(47080594078))
-        kept,delete=mod.classify(rows)
+        rows.append(run(25001,sha=SHA))
+        kept,delete=mod.classify(rows,protected_sha=SHA)
         ids={x["id"] for x in kept}
         self.assertIn(90001,ids)
-        self.assertIn(47080594094,ids)
-        self.assertIn(47080594078,ids)
+        self.assertIn(25001,ids)
         self.assertTrue(len(delete)>5)
         self.assertTrue(all(x["status"]=="completed" for x in delete))
 
@@ -47,27 +52,26 @@ class ActionsCleanupTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"Duplicate"):
             mod.classify([run(5),run(5)])
 
-    def test_public_release_absent_blocks_before_listing_or_deletion(self):
+    def test_unpublished_or_incomplete_stable_blocks_without_actions_listing(self):
         calls=[]
         def fake(repo,path,method="GET"):
             calls.append((path,method))
-            if path=="releases/tags/v2.0.0-beta.4":
-                return {**release(),"draft":True}
+            if path=="commits/main":return {"sha":SHA}
+            if path=="releases/tags/v2.0.0":return release(complete=False)
             raise AssertionError(path)
         with patch.object(mod,"gh",fake):
-            with self.assertRaisesRegex(RuntimeError,"Verified public"):
+            with self.assertRaisesRegex(RuntimeError,"Missing fully uploaded"):
                 mod.clean(REPO,apply=True)
-        self.assertEqual(len(calls),1)
-        self.assertEqual(calls[0][1],"GET")
+        self.assertEqual(calls,[
+            ("commits/main","GET"),("releases/tags/v2.0.0","GET")])
 
-    def test_dry_run_never_issues_delete(self):
+    def test_dry_run_never_issues_delete_and_keeps_stable_source(self):
         calls=[]
-        rows=[run(i,workflow=1) for i in range(1,115)]
+        rows=[run(i,workflow=1,sha=SHA if i==4 else "b"*40) for i in range(1,115)]
         def fake(repo,path,method="GET"):
             calls.append((path,method))
-            if path=="releases/tags/v2.0.0-beta.4":
-                return release()
-            if path=="commits/main":return {"sha":"a"*40}
+            if path=="releases/tags/v2.0.0":return release()
+            if path=="commits/main":return {"sha":SHA}
             if path.startswith("actions/runs?"):
                 return {"workflow_runs":rows[:100] if path.endswith("&page=1") else rows[100:],
                         "total_count":len(rows)}
@@ -84,6 +88,12 @@ class ActionsCleanupTests(unittest.TestCase):
         kept,delete=mod.classify(rows)
         self.assertIn(1,{x["id"] for x in kept})
         self.assertNotIn(1,{x["id"] for x in delete})
+
+    def test_incomplete_release_not_accepted_even_if_tag_stable(self):
+        with self.assertRaisesRegex(RuntimeError,"Missing fully uploaded"):
+            mod.validate_live_release(release(complete=False),SHA)
+        with self.assertRaisesRegex(RuntimeError,"stable public"):
+            mod.validate_live_release(release(sha="c"*40),SHA)
 
 
 if __name__=="__main__":
