@@ -1,63 +1,60 @@
-"""Core Mac/Windows prerelease must not wait for experimental Linux/Intel."""
+"""The stable release is atomic across all supported native desktop targets."""
 from pathlib import Path
 import unittest
-
 import yaml
 
 ROOT=Path(__file__).resolve().parents[1]
+
+
 def workflow(name):
-    data=(ROOT/'.github'/'workflows'/name).read_text('utf-8')
-    return data, yaml.load(data,Loader=yaml.BaseLoader)
+    content=(ROOT/'.github/workflows'/name).read_text('utf-8')
+    return content,yaml.load(content,Loader=yaml.BaseLoader)
 
 
-class CoreFirstPublishContract(unittest.TestCase):
-    def test_core_release_from_verified_native_build_only(self):
-        text, obj=workflow('publish-core.yml')
+class StableReleaseAutomationTests(unittest.TestCase):
+    def test_native_build_is_not_an_incomplete_public_release(self):
+        text,obj=workflow('build.yml')
+        self.assertIn('target: Windows-x64',text)
+        self.assertIn('target: Mac-Apple-Silicon',text)
+        self.assertNotIn('\n  release:\n',text)
+        self.assertEqual(obj['permissions']['contents'],'read')
+
+    def test_all_platforms_must_match_exact_source_sha(self):
+        text,obj=workflow('publish-all-platforms.yml')
         self.assertIn('workflow_run',obj['on'])
+        self.assertIn('AudiobookQC — build Windows and Apple Silicon',
+                      obj['on']['workflow_run']['workflows'])
+        self.assertIn('Audiobook QC - additional platforms PREVIEW',
+                      obj['on']['workflow_run']['workflows'])
         self.assertEqual(obj['permissions']['contents'],'write')
-        self.assertIn("github.event.workflow_run.conclusion == 'success'",
-                      obj['jobs']['publish']['if'])
-        self.assertIn("github.event.workflow_run.head_branch == 'main'",
-                      obj['jobs']['publish']['if'])
-        self.assertIn('github.event.workflow_run.id',text)
-        self.assertIn('scripts/check_release_assets.py --verify',text)
-        self.assertIn('AQC-Setup.exe',text)
-        self.assertIn('AQC-Model.zip',text)
-        self.assertIn('AudiobookQC-Mac.dmg',text)
-        self.assertIn('scripts/release_draft_api.py ensure',text)
-        self.assertIn('scripts/release_draft_api.py upload',text)
-        self.assertIn('scripts/release_draft_api.py publish',text)
-        self.assertIn('--local release',text)
-        self.assertNotIn('Linux-x64',text)
-        self.assertNotIn('needs: preview',text)
-
-    def test_matching_extras_can_follow_already_public_core(self):
-        text, obj=workflow('publish-all-platforms.yml')
-        self.assertEqual(obj['concurrency']['group'],'audiobookqc-release-publish')
-        core,_=workflow('publish-core.yml')
-        self.assertIn('group: audiobookqc-release-publish',core)
-        self.assertIn("if sha != requested_sha",text)
+        self.assertIn('if sha != requested_sha',text)
         self.assertIn("baseline['head_sha'] != sha",text)
+        self.assertIn("needs: [resolve, draft, upload]",text)
         self.assertIn('scripts/release_draft_api.py ensure',text)
         self.assertIn('scripts/release_draft_api.py upload',text)
         self.assertIn('scripts/release_draft_api.py publish',text)
-        self.assertIn('--file "$item"',text)
-        self.assertIn('scripts/release_chunks.py',text)
+        self.assertIn('scripts/stable_linux_deb.py',text)
+        self.assertIn('AQC-Linux-x64-PREVIEW',text)
+        self.assertIn('AQC-Linux-ARM64-PREVIEW',text)
+        self.assertIn('AQC-Mac-Intel-PREVIEW',text)
+        self.assertIn('AudiobookQC-Mac-Intel.dmg',text)
+        self.assertIn('AudiobookQC-Linux-x64.tar.gz',text)
+        self.assertIn('AudiobookQC-Linux-ARM64.tar.gz',text)
+        self.assertIn("release['prerelease'] is not False",text)
 
-    def test_old_automatic_runs_cancel_to_free_ci_capacity(self):
-        for name, family in (('build.yml','core'),
-                             ('platform-matrix-preview.yml','preview')):
-            _, obj=workflow(name)
-            self.assertEqual(obj['concurrency']['group'],
+    def test_superseded_source_builds_cancel_to_free_ci_capacity(self):
+        for name,family in (('build.yml','core'),
+                            ('platform-matrix-preview.yml','preview')):
+            _,data=workflow(name)
+            self.assertEqual(data['concurrency']['group'],
                              'audiobookqc-'+family+'-${{ github.ref }}')
-            self.assertEqual(obj['concurrency']['cancel-in-progress'],
+            self.assertEqual(data['concurrency']['cancel-in-progress'],
                              "${{ github.event_name == 'push' }}")
 
-    def test_rebuild_on_core_publisher_update(self):
+    def test_publisher_changes_trigger_fresh_source_builds(self):
         for name in ('build.yml','platform-matrix-preview.yml'):
-            text,_=workflow(name)
-            self.assertIn("'.github/workflows/publish-core.yml'",text)
-            self.assertIn("'.github/workflows/publish-all-platforms.yml'",text)
+            content,_=workflow(name)
+            self.assertIn("'.github/workflows/publish-all-platforms.yml'",content)
 
 
 if __name__=='__main__':
