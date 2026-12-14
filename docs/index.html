@@ -166,7 +166,7 @@
         // A tiny Debian launcher is useless unless its full multi-GB archive
         // is present. Never enable a Linux link with only part01 uploaded.
         const arch=id.startsWith('linux-x64')?'x64':'ARM64';
-        const prefix='AudiobookQC-Linux-'+arch+'-PREVIEW';
+        const prefix='AudiobookQC-Linux-'+arch;
         const installer=prefix+'-INSTALL.sh';
         if(!has(release,installer)||!has(release,installer+'.sha256'))return false;
         const archive=prefix+'.tar.gz.part';
@@ -208,8 +208,7 @@
       const coreReady=r=>compatible(r,'mac')&&compatible(r,'windows');
       const core=available.find(coreReady)||null;
       if(id==='mac'||id==='windows')return core;
-      // Preserve same-version optional packages when available; otherwise
-      // use the newest independently verified PREVIEW, not a broken URL.
+      // Prefer all platform packages from the same complete stable release.
       if(core&&compatible(core,id))return core;
       return available.find(r=>compatible(r,id))||null;
     }
