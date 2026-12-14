@@ -114,6 +114,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_automatic_stress_review.py' -v
           python -m unittest discover -s tests -p 'test_release_version_single_source.py' -v
           python -m unittest discover -s tests -p 'test_release_integrity.py' -v
+          python -m unittest discover -s tests -p 'test_documentation_links.py' -v
+          python scripts/audit_documentation.py
           AQC_RELEASE_TAG=v1.1.0-rc.$(printf 'a%.0s' {1..40}) python scripts/verify_release_contract.py
           python - <<'PY'
           import yaml
