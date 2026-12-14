@@ -75,7 +75,7 @@ jobs:
           python -m unittest discover -s .github/maintenance -p 'test_prune_merged_branches.py' -v
           python -m unittest discover -s .github/maintenance -p 'test_prune_workflow_runs.py' -v
           python -m unittest discover -s .github/maintenance -p 'test_download_page.py' -v
-          python -m unittest discover -s .github/maintenance -p 'test_publish_optional_platforms.py' -v
+          python -m unittest discover -s tests -p 'test_stable_linux_deb.py' -v
           python -m unittest discover -s tests -p 'test_native_gui_backend.py' -v
           python -m unittest discover -s tests -p 'test_core_first_release.py' -v
           python -m unittest discover -s tests -p 'test_release_race_handling.py' -v
