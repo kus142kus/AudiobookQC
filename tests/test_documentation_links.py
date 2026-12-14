@@ -1,6 +1,4 @@
 """Stop outdated GitHub workflow URLs and missing docs from shipping again."""
-from pathlib import Path
-import tempfile
 import unittest
 
 from scripts import audit_documentation as docs
@@ -11,10 +9,8 @@ class DocumentationLinksTests(unittest.TestCase):
         self.assertEqual(docs.audit(), [])
 
     def test_missing_local_file_is_caught(self):
-        with tempfile.TemporaryDirectory() as directory:
-            page=Path(directory)/"index.md"
-            page.write_text("# test",encoding="utf-8")
-            self.assertIn("Missing internal target",docs.check_link(page,"missing.md",set()))
+        self.assertIn("Missing internal target",
+                      docs.check_link(docs.ROOT/"README.md","missing-never-existed.md",set()))
 
     def test_missing_website_anchor_is_caught(self):
         self.assertIn("Missing website anchor",
