@@ -44,6 +44,8 @@ OBSOLETE = re.compile(
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v2\.0\.0-beta\.(?:[1-9][0-9]*|[0-9a-f]{40}))$"
 )
+
+
 def gh_api(repo: str, suffix: str, *, method: str = "GET",
            fields: dict[str, str] | None = None):
     command = ["gh", "api", "-X", method, f"repos/{repo}/{suffix}"]
