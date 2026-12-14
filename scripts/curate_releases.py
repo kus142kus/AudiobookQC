@@ -1,8 +1,7 @@
-"""Safely curate the public AudiobookQC release page after a FULL verified build.
+"""Safely curate old prereleases only after the entire public stable OS release.
 
-No deletion is permitted until the new short-tagged Mac+Windows release is
-published, matches the current main SHA, and contains all six checksum-bearing
-assets. Run locally without --apply for a read-only preview.
+Never modify the verified release notes: those are produced by the atomic
+publisher and contain up-to-date install details and support URLs.
 """
 from __future__ import annotations
 
@@ -151,7 +150,7 @@ def curate(repo: str, sha: str, apply: bool = False) -> list[str]:
         return [r["tag_name"] for r in old]
     # Keep the new public release intact first; never overwrite any binary.
     gh_api(repo, f"releases/{current_release['id']}", method="PATCH",
-           fields={"name": TITLE, "body": NOTES})
+           fields={"name": TITLE})
     revised = gh_api(repo, f"releases/{current_release['id']}")
     validate_live_release(revised, sha)
     if revised.get("name") != TITLE:
