@@ -18,6 +18,14 @@ def sample(draft=True):
 
 
 class DraftRESTTests(unittest.TestCase):
+    def test_stable_tag_is_not_prerelease(self):
+        self.assertFalse(api.is_prerelease('v2.0.0'))
+        self.assertTrue(api.is_prerelease('v2.0.0-beta.15'))
+        stable={**sample(), 'tag_name':'v2.0.0','prerelease':False}
+        api.validate_release(stable,'v2.0.0',SHA)
+        with self.assertRaisesRegex(ValueError,'mismatch'):
+            api.validate_release({**stable,'prerelease':True},'v2.0.0',SHA)
+
     def test_find_draft_via_list_and_id_without_tag_lookup(self):
         calls = []
         def fake(endpoint, **kwargs):
