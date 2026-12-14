@@ -1,4 +1,4 @@
 """AudiobookQC: offline manuscript-vs-audio proofreading."""
-__version__ = "2.0.0b15"
-# Quality 2.0 beta: release identifier, not a measured model-accuracy claim.
+__version__ = "2.0.0"
+# Release identifier does not guarantee measured model recall or precision.
 # Mac/Windows installers are built from the same commit and source models.
