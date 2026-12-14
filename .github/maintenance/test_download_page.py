@@ -18,7 +18,7 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertNotIn('const expectedTag=', PAGE)
         self.assertNotIn('const previousTag=', PAGE)
         self.assertNotIn("Beta 1", PAGE)
-        self.assertIn("версия 2.0 Beta", PAGE)
+        self.assertIn("версия 2.0", PAGE)
         self.assertIn("Проверенный комплект пока недоступен", PAGE)
 
     def test_readme_has_direct_release_link_not_duplicate_page_button(self):
