@@ -47,7 +47,10 @@ def check(root: Path = ROOT) -> str:
     if not publisher.is_file():
         raise FileNotFoundError('Missing canonical all-platform publisher workflow')
     pub = publisher.read_text(encoding='utf-8')
-    pub_tags = re.findall(r'^\s+AQC_RELEASE_TAG:\s*(\S+)\s*
+    pub_tags = re.findall(r'^\s+AQC_RELEASE_TAG:\s*(\S+)\s*$', pub, flags=re.M)
+    if (pub_tags != [tags[0]] or
+            'AudiobookQC-Mac-Intel-PREVIEW.dmg' not in pub or
+            'AQC-Linux-ARM64-PREVIEW' not in pub):
         raise ValueError('Canonical publisher must use the exact source tag and full OS matrix')
     print('AQC_RELEASE_CONTRACT_OK', selected_tag, flush=True)
     return selected_tag
