@@ -18,6 +18,7 @@ from .analysis import (compare, tokenize, detect_unscripted_profanity,
 from .acoustics import inspect_wav, CLICK_DETECTOR_VERSION
 from .report import generate_report
 from .book_rules import apply_book_rules, pair_key
+from .sleep_guard import MacIdleSleepGuard
 
 CHUNK_SECONDS = 120
 OVERLAP_SECONDS = 4.0
@@ -293,7 +294,13 @@ def count_high_priority(issues: list[dict], report_policy: str | None) -> int:
 
 def model_worker(pid: str):
     stop_flag = STOP_FLAGS.setdefault(pid, threading.Event())
+    sleep_guard = MacIdleSleepGuard()
     try:
+        # Keep the Mac running during ALL stages, including model loading,
+        # Word export and GigaAM verification. The display is free to sleep.
+        # If macOS refuses the assertion, fail visibly instead of spending
+        # an unattended night in an unprotected state.
+        sleep_guard.acquire()
         job = load_job(pid)
         job["status"] = "model_loading"
         job["message"] = "Загрузка встроенной локальной модели (интернет не используется)..."
@@ -565,15 +572,21 @@ def model_worker(pid: str):
         (job_dir(pid) / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
         save_job(job)
     finally:
-        if _sequential_asr_enabled():
-            # A paused, completed or failed Mac job must not keep multi-GB
-            # model instances resident while the GUI stays open.
-            MODEL_CACHE.clear()
-            model = None
-            verifier = None
-            gc.collect()
-        with STATE_LOCK:
-            ACTIVE.discard(pid)
+        try:
+            # Release on completion, pause, failure or aborted model load.
+            # The assertion belongs to the Python process; macOS also
+            # drops it automatically if the entire app is force-quit.
+            sleep_guard.release()
+        finally:
+            if _sequential_asr_enabled():
+                # A paused, completed or failed Mac job must not keep multi-GB
+                # model instances resident while the GUI stays open.
+                MODEL_CACHE.clear()
+                model = None
+                verifier = None
+                gc.collect()
+            with STATE_LOCK:
+                ACTIVE.discard(pid)
 
 
 def start(pid: str):
