@@ -81,7 +81,7 @@
   </div></div>
   <main class="wrap">
     <section class="sheet" id="downloads" aria-labelledby="downloads-title">
-      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC 2.0 Beta · проверка доступности</span></div>
+      <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC · проверка актуальной версии</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
           <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
@@ -101,9 +101,9 @@
       <div class="alternatives">
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">⌘</div><div><strong>Mac Intel</strong><span class="note">Для старых Mac на процессоре Intel · DMG</span></div></div><a id="intel" class="small-btn" aria-disabled="true">Скачать</a></div>
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Intel / AMD · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-x64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-x64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
-        <div class="linux-guide" id="guide-x64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, открой через «Установку приложений» и запусти AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
+        <div class="linux-guide" id="guide-x64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, открой через «Установку приложений» и запусти AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">ARM64 · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-arm64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-arm64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
-        <div class="linux-guide" id="guide-arm64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, установи как обычную программу и открой AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
+        <div class="linux-guide" id="guide-arm64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, установи как обычную программу и открой AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
       </div>
       <p class="warning">Для Windows ARM64 отдельной нативной версии нет. Возможен запуск x64-приложения через эмуляцию Windows 11 ARM64; полная совместимость пока не подтверждена.</p>
     </section>
@@ -130,11 +130,11 @@
     const models={
       mac:{name:'AudiobookQC-Mac.dmg'},
       windows:{name:'AQC-Setup.exe',requires:['AQC-Model.zip']},
-      intel:{name:'AudiobookQC-Mac-Intel-PREVIEW.dmg'},
-      'linux-x64':{name:'AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-x64-PREVIEW.tar.gz.part01']},
-      'linux-arm64':{name:'AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64-PREVIEW.tar.gz.part01']},
-      'linux-x64-deb':{name:'AudiobookQC-Linux-x64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-x64-PREVIEW-INSTALL.sh']},
-      'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-PREVIEW-Setup.deb',requires:['AudiobookQC-Linux-ARM64-PREVIEW-INSTALL.sh']}
+      intel:{name:'AudiobookQC-Mac-Intel.dmg'},
+      'linux-x64':{name:'AudiobookQC-Linux-x64-INSTALL.sh',requires:['AudiobookQC-Linux-x64.tar.gz.part01']},
+      'linux-arm64':{name:'AudiobookQC-Linux-ARM64-INSTALL.sh',requires:['AudiobookQC-Linux-ARM64.tar.gz.part01']},
+      'linux-x64-deb':{name:'AudiobookQC-Linux-x64-Setup.deb',requires:['AudiobookQC-Linux-x64-INSTALL.sh']},
+      'linux-arm64-deb':{name:'AudiobookQC-Linux-ARM64-Setup.deb',requires:['AudiobookQC-Linux-ARM64-INSTALL.sh']}
     };
     // Never direct users to deleted hash-tag releases or unverified links.
     // Mac Apple Silicon + Windows must come from ONE verified release.
@@ -159,7 +159,7 @@
         release.assets.some(x=>validAsset(x,release.tag_name,name));
     }
     function compatible(release,id){
-      if(!release||release.draft||!validTag(release.tag_name)||!release.prerelease)return false;
+      if(!release||release.draft||!validTag(release.tag_name)||release.prerelease!==false)return false;
       const model=models[id];
       if(!has(release,model.name)||!has(release,model.name+'.sha256'))return false;
       if(id.startsWith('linux-')){
@@ -200,13 +200,11 @@
       }
     }
     function pick(releases,id){
-      // A published release must contain BOTH core platforms and their
-      // checksums before either download button changes version.
-      // Other OS previews have separate verified manifests.
-      const numeric=r=>r&&!r.draft&&
-        /^v2[.]0[.]0-beta[.][0-9]+$/.test(r.tag_name||'');
-      const available=releases.filter(numeric).sort((a,b)=>
-        Number(b.tag_name.split('.').pop())-Number(a.tag_name.split('.').pop()));
+      // Pick only full semantic releases, never beta/prerelease binaries.
+      const stable=r=>r&&!r.draft&&r.prerelease===false&&
+        /^v[0-9]+[.][0-9]+[.][0-9]+$/.test(r.tag_name||'');
+      const available=releases.filter(stable).sort((a,b)=>
+        (Date.parse(b.published_at||0)||0)-(Date.parse(a.published_at||0)||0));
       const coreReady=r=>compatible(r,'mac')&&compatible(r,'windows');
       const core=available.find(coreReady)||null;
       if(id==='mac'||id==='windows')return core;
@@ -233,15 +231,14 @@
           setLink(id,release&&release.tag_name,false);
         }
         const mac=pick(releases,'mac');
-        const match=mac&&mac.tag_name.match(/beta[.]([0-9]+)$/);
-        const version=match&&match[1];
-        $('release-status').textContent=version?'AudiobookQC 2.0 Beta '+version+' · предварительная версия':'Проверенный комплект пока недоступен';
-        $('footer-version').textContent=version?'версия 2.0 Beta '+version:'предварительная версия';
+        const version=mac&&mac.tag_name.slice(1);
+        $('release-status').textContent=version?'AudiobookQC '+version+' · релиз':'Проверенный комплект пока недоступен';
+        $('footer-version').textContent=version?'версия '+version:'релиз пока недоступен';
       }catch(err){
         // Do not falsely claim old downloads are current during API outages.
         for(const id of Object.keys(models))setLink(id,null,true);
         $('release-status').textContent='GitHub временно недоступен — проверьте страницу Releases';
-        $('footer-version').textContent='версия 2.0 Beta';
+        $('footer-version').textContent='версия не подтверждена';
       }finally{clearTimeout(timeout);}
     }
     check();
