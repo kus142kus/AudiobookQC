@@ -104,7 +104,8 @@ class OptionalPlatformTests(unittest.TestCase):
                     api.return_value={"head_sha":"0"*40}
                     with self.assertRaisesRegex(RuntimeError,"does not match"):
                         mod.verify_preview("mac-intel")
-        self.assertRegex(mod.TAG,r"^v2[.]0[.]0-beta[.]8$")
+        from scripts.curate_releases import TAG
+        self.assertEqual(mod.TAG,TAG)
 
     def test_release_without_six_core_assets_is_blocked(self):
         with patch.object(mod,"RELEASE_SHA",""):
