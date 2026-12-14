@@ -1,82 +1,76 @@
-"""Regression for the actual mixed-upload failure (old hidden workflow, new installer)."""
+"""Stable release version must be sourced from the installer, not stale beta jobs."""
 from __future__ import annotations
-import importlib.util
-from pathlib import Path
+
 import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
+from scripts.verify_release_contract import check
+
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('release_check', ROOT/'scripts/verify_release_contract.py')
-release_check = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(release_check)
 
-class ReleaseContractSingleSourceTests(unittest.TestCase):
-    def test_release_version_is_not_hardcoded_in_github_workflow(self):
-        text = (ROOT/'.github/workflows/build.yml').read_text('utf-8')
-        self.assertIn('tag_name: ${{ steps.release_version.outputs.tag }}',text)
-        self.assertNotIn('tag_name: v0.9.1-beta.1',text)
-        self.assertNotIn('tag_name: v1.0.0-rc.1',text)
-        self.assertEqual(release_check.check(), 'v2.0.0-beta.15')
 
-    def _fixture(self, temp_dir):
-        root=Path(temp_dir)
-        for name in ('scripts/build_installer.py','.github/workflows/build.yml'):
+class StableReleaseContractTests(unittest.TestCase):
+    def make_fixture(self, directory):
+        root=Path(directory)
+        for name in ('scripts/build_installer.py','.github/workflows/build.yml',
+                     '.github/workflows/publish-all-platforms.yml'):
             dest=root/name
             dest.parent.mkdir(parents=True,exist_ok=True)
-            dest.write_bytes((ROOT/name).read_bytes())
+            shutil.copyfile(ROOT/name,dest)
         return root
 
-    def test_old_hidden_workflow_is_rejected_with_actionable_message(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=self._fixture(td)
-            file=root/'.github/workflows/build.yml'
-            file.write_text(file.read_text('utf-8').replace(
-                'tag_name: ${{ steps.release_version.outputs.tag }}',
-                'tag_name: v0.9.1-beta.1'), encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, r'hidden \.github/workflows/build\.yml'):
-                release_check.check(root)
+    def test_exact_stable_source_version(self):
+        self.assertEqual(check(), 'v2.0.0')
 
-    def test_new_tag_in_installer_requires_no_second_workflow_version_edit(self):
+    def test_build_must_not_release_incomplete_windows_mac_only_package(self):
         with tempfile.TemporaryDirectory() as td:
-            root=self._fixture(td)
-            installer=root/'scripts/build_installer.py'
-            installer.write_text(installer.read_text('utf-8').replace(
-                "RELEASE_TAG = 'v2.0.0-beta.15'", "RELEASE_TAG = 'v2.0.0-beta.16'"),encoding='utf-8')
-            self.assertEqual(release_check.check(root), 'v2.0.0-beta.16')
+            root=self.make_fixture(td)
+            build=root/'.github/workflows/build.yml'
+            with build.open('a', encoding='utf-8') as out:
+                out.write("\n  release:\n    runs-on: ubuntu-latest\n")
+            with self.assertRaisesRegex(ValueError, 'Core build must not contain'):
+                check(root)
 
-    def test_version_step_must_be_present_and_uncoupled_from_old_tag(self):
+    def test_source_publisher_mismatch_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
-            root=self._fixture(td)
-            workflow=root/'.github/workflows/build.yml'
-            workflow.write_text(workflow.read_text('utf-8').replace(
-                'id: release_version', 'id: deleted_version'),encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, 'id: release_version'):
-                release_check.check(root)
+            root=self.make_fixture(td)
+            build=root/'.github/workflows/build.yml'
+            build.write_text(build.read_text('utf-8').replace(
+                'AQC_RELEASE_TAG: v2.0.0','AQC_RELEASE_TAG: v2.0.0-beta.15'),
+                encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'must match'):
+                check(root)
 
-    def test_release_step_sets_github_output_to_verified_tag(self):
-        # Use a real subprocess to test __main__ and --github-output, not a mock.
-        import subprocess,sys
+    def test_current_installer_needs_single_matching_publisher(self):
         with tempfile.TemporaryDirectory() as td:
-            output=Path(td)/'github_output.txt'
+            root=self.make_fixture(td)
+            pub=root/'.github/workflows/publish-all-platforms.yml'
+            pub.write_text(pub.read_text('utf-8').replace(
+                'AQC_RELEASE_TAG: v2.0.0','AQC_RELEASE_TAG: v2.0.0-beta.15'),
+                encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Canonical publisher'):
+                check(root)
+
+    def test_output_writes_the_stable_tag(self):
+        with tempfile.TemporaryDirectory() as td:
+            output=Path(td)/'output'
             env={**os.environ,'GITHUB_OUTPUT':str(output)}
+            env.pop('AQC_RELEASE_TAG',None)
             result=subprocess.run([sys.executable,str(ROOT/'scripts/verify_release_contract.py'),
                                    '--github-output'],capture_output=True,text=True,env=env)
-            self.assertEqual(result.returncode,0,result.stdout+'\n'+result.stderr)
-            self.assertEqual(output.read_text(encoding='utf-8'),'tag=v2.0.0-beta.15\n')
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual(output.read_text(encoding='utf-8'),'tag=v2.0.0\n')
 
-    def test_preflight_occurs_before_installation_and_model_download(self):
-        text=(ROOT/'.github/workflows/build.yml').read_text('utf-8')
-        self.assertLess(text.index('Validate release contract BEFORE installing large dependencies'),
-                        text.index('Install build dependencies'))
-        self.assertLess(text.index('Validate release contract BEFORE installing large dependencies'),
-                        text.index('Download and checksum BOTH models'))
+    def test_release_contract_runs_before_model_download(self):
+        build=(ROOT/'.github/workflows/build.yml').read_text('utf-8')
+        self.assertLess(build.index('Validate release contract BEFORE installing large dependencies'),
+                        build.index('Download and checksum BOTH models'))
 
-    def test_publication_requires_both_built_jobs_and_explicit_opt_in(self):
-        text=(ROOT/'.github/workflows/build.yml').read_text('utf-8')
-        self.assertIn('needs: build',text)
-        self.assertIn('inputs.publish_beta == true',text)
-        self.assertIn('prerelease: true',text)
-        self.assertIn('target_commitish: ${{ github.sha }}',text)
 
-if __name__=='__main__': unittest.main()
+if __name__ == '__main__':
+    unittest.main()
