@@ -62,7 +62,7 @@ def check_tar(path: Path) -> None:
 def prepare(source: Path, tag: str, repo: str, *,
             chunk_size: int = 1_500_000_000) -> list[Path]:
     source = Path(source)
-    if not re.fullmatch(r'AudiobookQC-Linux-(?:x64|ARM64)-PREVIEW\.tar\.gz', source.name):
+    if not re.fullmatch(r'AudiobookQC-Linux-(?:x64|ARM64)(?:-PREVIEW)?\.tar\.gz', source.name):
         raise ValueError('Unexpected Linux preview filename')
     if not re.fullmatch(r'v[0-9A-Za-z._-]+', tag):
         raise ValueError('Unsafe release tag')
