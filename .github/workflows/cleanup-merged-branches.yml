@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Require PUBLIC, complete, source-matched ALL-OS Beta before cleanup
+      - name: Require PUBLIC, complete, source-matched stable v2.0.0 before cleanup
         id: readiness
         shell: bash
         run: |
@@ -65,9 +65,9 @@ jobs:
                               isinstance(a.get('size'),int) and
                               0<a['size']<2147483648 and
                               re.fullmatch(r'sha256:[0-9a-f]{64}',a.get('digest') or ''))
-              stems=['AudiobookQC-Mac-Intel-PREVIEW.dmg']
+              stems=['AudiobookQC-Mac-Intel.dmg']
               for arch in ('x64','ARM64'):
-                  prefix=f'AudiobookQC-Linux-{arch}-PREVIEW'
+                  prefix=f'AudiobookQC-Linux-{arch}'
                   parts=sorted(n for n in names if re.fullmatch(
                       re.escape(prefix)+r'\.tar\.gz\.part[0-9]{2}',n))
                   if not parts or len(parts)>40 or parts!=[
@@ -81,7 +81,7 @@ jobs:
               with open(os.environ['GITHUB_OUTPUT'],'a') as out:
                   out.write('ready=false\n')
           else:
-              print('VERIFIED_ALL_OS_CURRENT_BETA_PUBLIC_AND_COMPLETE',TAG,flush=True)
+              print('VERIFIED_ALL_OS_STABLE_RELEASE_PUBLIC_AND_COMPLETE',TAG,flush=True)
               with open(os.environ['GITHUB_OUTPUT'],'a') as out:
                   out.write('ready=true\n')
           PY
