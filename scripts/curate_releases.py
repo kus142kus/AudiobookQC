@@ -124,8 +124,7 @@ def removable_releases(releases: list[dict], protected_id: int) -> list[dict]:
         if (item.get("id") != protected_id
                 and item.get("draft") is False
                 and item.get("prerelease") is True
-                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)
-):
+                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)):
             selected.append(item)
     return selected
 
