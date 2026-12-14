@@ -119,11 +119,13 @@ class ReleaseCurationTests(unittest.TestCase):
     def test_old_numeric_betas_removed_but_future_betas_are_preserved(self):
         api = DummyAPI()
         api.old.extend([sample_release(13,'v2.0.0-beta.4'),
-                        sample_release(14,'v2.0.0-beta.5'),\n                        sample_release(15,'v2.0.0-beta.16')])
+                        sample_release(14,'v2.0.0-beta.5'),
+                        sample_release(15,'v2.0.0-beta.16')])
         with patch.object(curate, "gh_api", side_effect=api):
             candidates=curate.curate("kus142kus/AudiobookQC", SHA)
         self.assertIn("v2.0.0-beta.4", candidates)
-        self.assertIn("v2.0.0-beta.5", candidates)\n        self.assertNotIn("v2.0.0-beta.16", candidates)
+        self.assertIn("v2.0.0-beta.5", candidates)
+        self.assertNotIn("v2.0.0-beta.16", candidates)
         self.assertNotIn(curate.TAG, candidates)
         self.assertTrue(all(call[0]=='GET' for call in api.calls))
 
