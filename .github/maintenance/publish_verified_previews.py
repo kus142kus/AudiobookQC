@@ -68,7 +68,7 @@ def verified_release():
             or release.get("prerelease") is not True
             or not isinstance(source,str) or not re.fullmatch(r"[0-9a-f]{40}",source)
             or (RELEASE_SHA and source!=RELEASE_SHA)):
-        raise RuntimeError("Not the exact verified public release "+TAG+"")
+        raise RuntimeError("Not the exact verified public release "+TAG)
     # New optional installers must come from the SAME successful source as
     # published Mac/Windows; another main update is not silently accepted.
     RELEASE_SHA=source
