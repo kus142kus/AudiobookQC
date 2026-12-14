@@ -21,7 +21,7 @@ class WebsiteDownloadTests(unittest.TestCase):
                          "validAsset(", "release.draft", "model.name+'.sha256'",
                          "const core=available.find(coreReady)||null;",
                          "const stable=r=>r&&!r.draft&&r.prerelease===false",
-                         "Number(b.tag_name.split('.').pop())-Number(a.tag_name.split('.').pop())",
+                         "const available=releases.filter(stable)",
                          "compatible(r,'mac')&&compatible(r,'windows')",
                          "available.find(coreReady)", "available.find(r=>compatible(r,id))",
                          "archive+String(i+1).padStart(2,'0')"):
