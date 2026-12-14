@@ -131,7 +131,11 @@ class WorkflowValidationTests(unittest.TestCase):
         manifest = yaml.load((ROOT/'.github/workflows/build.yml').read_text(encoding='utf-8'),
                              Loader=StrictLoader)
         self.assertIn('build', manifest['jobs'])
-        self.assertIn('release', manifest['jobs'])
+        self.assertNotIn('release', manifest['jobs'])
+        # Publishing a stable release is atomic across all supported native targets.
+        publication=yaml.load((ROOT/'.github/workflows/publish-all-platforms.yml').read_text(encoding='utf-8'),Loader=StrictLoader)
+        self.assertIn('publish', publication['jobs'])
+        self.assertIn('upload', publication['jobs'])
         targets = [x['target'] for x in manifest['jobs']['build']['strategy']['matrix']['include']]
         self.assertEqual(targets, ['Windows-x64', 'Mac-Apple-Silicon'])
 

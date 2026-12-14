@@ -84,7 +84,7 @@
       <div class="sheet-title"><h2 id="downloads-title">Скачать AudiobookQC</h2><span class="release" id="release-status" role="status">AudiobookQC · проверка актуальной версии</span></div>
       <div class="downloads">
         <article class="download-card"><div class="download-top"><div class="platform"><span class="os-icon" aria-hidden="true">⌘</span>Mac</div><span class="tag">Apple Silicon</span></div>
-          <h3>Для Mac с M1–M4</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
+          <h3>Для Mac с M1–M5</h3><p>Для современных Mac, включая M4. Один DMG с моделями для локальной работы.</p><div class="grow"></div>
           <a class="btn" id="mac" aria-disabled="true">↓ Скачать для Mac</a>
           <div class="hint" id="mac-hint">Открой DMG и перенеси AudiobookQC в «Программы».</div>
         </article>
@@ -94,16 +94,16 @@
           <div class="hint" id="windows-hint">Не скачивай архив модели отдельно.</div>
         </article>
       </div>
-      <p class="warning">Это предварительная версия. Возможны пропущенные ошибки и ложные замечания. Первую проверку рекомендуется проводить на записи 5–10 минут.</p>
+      <p class="warning">Ссылки активируются только после публикации полного стабильного выпуска. Если кнопки пока недоступны, проверь <a href="https://github.com/kus142kus/AudiobookQC/releases">список реально опубликованных версий</a>. Возможны пропуски ошибок и ложные замечания; первую проверку делай на 5–10 минутах аудио.</p>
     </section>
     <section class="section" aria-labelledby="others-title">
-      <h2 id="others-title">Другие операционные системы</h2><p class="section-lead">Экспериментальные версии. Если не знаешь архитектуру своего компьютера, сначала посмотри её в настройках ОС.</p>
+      <h2 id="others-title">Другие операционные системы</h2><p class="section-lead">Дополнительные архитектуры: файлы появятся только после успешной сборки и публикации. Если не знаешь архитектуру компьютера, сначала посмотри её в настройках ОС.</p>
       <div class="alternatives">
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">⌘</div><div><strong>Mac Intel</strong><span class="note">Для старых Mac на процессоре Intel · DMG</span></div></div><a id="intel" class="small-btn" aria-disabled="true">Скачать</a></div>
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux x64</strong><span class="note">Intel / AMD · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-x64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-x64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
-        <div class="linux-guide" id="guide-x64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, открой через «Установку приложений» и запусти AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
+        <div class="linux-guide" id="guide-x64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, открой через «Установку приложений» и запусти AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-x64-INSTALL.sh</code><br>После установки программу можно запустить из ~/.local/opt/AudiobookQC/AudiobookQC; этот скрипт не создаёт ярлык в меню приложений.</div>
         <div class="alt"><div class="alt-head"><div class="alt-icon" aria-hidden="true">🐧</div><div><strong>Linux ARM64</strong><span class="note">ARM64 · Ubuntu/Debian или другие дистрибутивы</span></div></div><div class="alt-actions"><a id="linux-arm64-deb" class="small-btn" aria-disabled="true">Установить .deb</a><a id="linux-arm64" class="small-btn" aria-disabled="true">Другой Linux · .sh</a></div></div>
-        <div class="linux-guide" id="guide-arm64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, установи как обычную программу и открой AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-INSTALL.sh</code><br>После установки ярлык появится в меню приложений.</div>
+        <div class="linux-guide" id="guide-arm64">Для Ubuntu/Debian: скачай <strong>.deb</strong>, установи как обычную программу и открой AudiobookQC из меню. При первом запуске будут скачаны модели (~3 ГБ). Для других дистрибутивов скачай .sh и выполни один раз:<br><code>bash ~/Downloads/AudiobookQC-Linux-ARM64-INSTALL.sh</code><br>После установки программу можно запустить из ~/.local/opt/AudiobookQC/AudiobookQC; этот скрипт не создаёт ярлык в меню приложений.</div>
       </div>
       <p class="warning">Для Windows ARM64 отдельной нативной версии нет. Возможен запуск x64-приложения через эмуляцию Windows 11 ARM64; полная совместимость пока не подтверждена.</p>
     </section>
@@ -115,13 +115,13 @@
       </div>
     </section>
     <section class="section" id="help"><h2>Вопросы и помощь</h2><div class="faq">
-      <details><summary>Нужен ли интернет для работы?</summary><p>Для установки Windows-модели интернет нужен один раз. После установки проверка выполняется локально. Mac Apple Silicon получает модели вместе с DMG.</p></details>
+      <details><summary>Нужен ли интернет для работы?</summary><p>Windows при установке и Linux при первом запуске скачивают и проверяют модели. Mac получает их в DMG. После установки локальных моделей анализ записи и рукописи выполняется без облачной обработки.</p></details>
       <details><summary>Mac сообщает, что приложение от неизвестного разработчика</summary><p>Проверь, что DMG скачан по этой ссылке. В macOS открой «Системные настройки → Конфиденциальность и безопасность» и найди разрешение на запуск AudiobookQC. Если система предупреждает о вредоносном ПО или повреждении файла, не отключай защиту — сообщи о проблеме.</p></details>
-      <details><summary>Как установить на Linux?</summary><p>Для Ubuntu/Debian скачай пакет .deb и открой как обычную программу. При первом запуске из меню начнётся загрузка проверенных файлов (понадобится интернет и свободное место). Для других Linux есть один скрипт .sh, после его запуска появится ярлык. Версии для Linux собраны и проверены в CI; совместимость со всеми дистрибутивами не гарантирована.</p></details>
+      <details><summary>Как установить на Linux?</summary><p>Для Ubuntu/Debian скачай .deb соответствующей архитектуры. При первом запуске потребуются интернет и свободное место для проверки и загрузки моделей. Для других Linux есть .sh, который проверяет хэши и размещает программу в ~/.local/opt/AudiobookQC, но сам не создаёт ярлык. Совместимость с каждым дистрибутивом не гарантирована.</p></details>
       <details><summary>Как сообщить об ошибке?</summary><p>Открой <a href="https://github.com/kus142kus/AudiobookQC/issues" rel="noopener noreferrer">раздел сообщений об ошибках</a>. Не прикладывай чужие рукописи или записи без разрешения правообладателя.</p></details>
     </div></section>
   </main>
-  <footer><div class="wrap"><span>AudiobookQC · бесплатный проект · <span id="footer-version">версия 2.0.0</span></span><span><a href="https://github.com/kus142kus/AudiobookQC/releases">Все выпуски</a> · <a href="https://github.com/kus142kus/AudiobookQC">Исходный код</a> · <a href="https://github.com/kus142kus/AudiobookQC/blob/main/THIRD_PARTY_NOTICES.md">Лицензии</a></span></div></footer>
+  <footer><div class="wrap"><span>AudiobookQC · бесплатный проект · <span id="footer-version">версия уточняется</span></span><span><a href="https://github.com/kus142kus/AudiobookQC/releases">Все выпуски</a> · <a href="https://github.com/kus142kus/AudiobookQC">Исходный код</a> · <a href="https://github.com/kus142kus/AudiobookQC/blob/main/THIRD_PARTY_NOTICES.md">Лицензии</a></span></div></footer>
   <script>
   (()=>{
     'use strict';
@@ -138,8 +138,8 @@
     };
     // Never direct users to deleted hash-tag releases or unverified links.
     // Mac Apple Silicon + Windows must come from ONE verified release.
-    // Select the newest complete numeric beta automatically. Optional previews
-    // must have their own complete, checksummed manifests; no stale pinned tags.
+    // Only actual published stable versions may enable download links;
+    // never turn a source tag or an incomplete CI artifact into a URL.
     const texts={mac:'↓ Скачать для Mac',windows:'↓ Скачать для Windows',
       intel:'Скачать DMG', 'linux-x64':'Другой Linux · .sh','linux-arm64':'Другой Linux · .sh',
       'linux-x64-deb':'Установить .deb','linux-arm64-deb':'Установить .deb'};
@@ -208,7 +208,7 @@
       const coreReady=r=>compatible(r,'mac')&&compatible(r,'windows');
       const core=available.find(coreReady)||null;
       if(id==='mac'||id==='windows')return core;
-      // Prefer all platform packages from the same complete stable release.
+      // Prefer packages from the same published stable release; no beta fallbacks.
       if(core&&compatible(core,id))return core;
       return available.find(r=>compatible(r,id))||null;
     }

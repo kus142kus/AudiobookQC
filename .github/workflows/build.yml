@@ -88,6 +88,9 @@ jobs:
       - name: Verify installer/release tag and publication contract BEFORE model downloads
         shell: bash
         run: python scripts/verify_release_contract.py
+      - name: Validate active help links and current release instructions
+        shell: bash
+        run: python scripts/audit_documentation.py
       - name: Run source unit and integration tests
         shell: bash
         run: python -m unittest discover -s tests -v
