@@ -152,7 +152,7 @@ jobs:
                   raise TimeoutError(f'{workflow} did not complete within 115 minutes. '
                                      'Check GitHub Actions and retry this publication.')
 
-              core_id = dispatch_and_wait('build.yml', {'publish_beta': 'false'})
+              core_id = dispatch_and_wait('build.yml')
               preview_id = dispatch_and_wait('platform-matrix-preview.yml',
                                              {'windows_x64_run_id': str(core_id)})
               pair = requested_sha, core_id, preview_id
@@ -193,9 +193,11 @@ jobs:
           SHA: ${{ needs.resolve.outputs.source_sha }}
         run: |
           cat > "$RUNNER_TEMP/aqc-release-notes.md" <<'NOTES'
-          # AudiobookQC - cross-platform release candidate
+          # AudiobookQC 2.0.0 — Windows, macOS и Linux
 
-          **AudiobookQC 2.0.0**: release built from the same commit on verified native CI runners. Neural recognition accuracy has not been independently measured on the user's actual audiobook.
+          **Бесплатная программа для проверки озвучки аудиокниг.** Сопоставляет русскоязычную запись с DOCX/TXT, показывает предполагаемые оговорки, пропуски и повторы, готовит Word-отчёты с таймкодами.
+
+В этом выпуске установочные пакеты разных архитектур собраны из **одного коммита** и проверены в GitHub Actions. Это не заменяет проверку на каждом реальном устройстве и ручное прослушивание замечаний.
 
           | System | Download | Status |
           | --- | --- | --- |
@@ -205,14 +207,17 @@ jobs:
           | Linux x64 | `AudiobookQC-Linux-x64-Setup.deb` or `-INSTALL.sh` | Native Linux CI-tested package |
           | Linux ARM64 | `AudiobookQC-Linux-ARM64-Setup.deb` or `-INSTALL.sh` | Native Linux CI-tested package |
 
-          Windows setup downloads its verified `AQC-Model.zip` automatically during installation.
-          The model ZIP is included as a support asset; users normally need only the EXE.
-          Windows ARM64 was tested **only** for the x64 installer loader under emulation,
-          not for complete audiobook processing. A native ARM64 release does not exist.
+          **Установка:**
+          - Windows x64: скачай только AQC-Setup.exe. Во время установки нужен интернет для загрузки AQC-Model.zip **из этого же релиза** с проверкой SHA-256.
+          - Mac Apple Silicon: скачай AudiobookQC-Mac.dmg. Для Intel Mac нужен отдельный AudiobookQC-Mac-Intel.dmg. Модели включены в DMG.
+          - Ubuntu/Debian Linux x64 или ARM64: выбери соответствующий файл -Setup.deb. При первом запуске загрузятся проверенные модели и приложение.
+          - Другие дистрибутивы Linux: используй соответствующий -INSTALL.sh, который скачивает и проверяет части архива, затем устанавливает программу в ~/.local/opt/AudiobookQC. Этот скрипт не создаёт ярлык в меню.
+          - Файлы .sha256 служат для проверки целостности; Source code ZIP не является установщиком.
 
-          Windows and Mac packages are installers; Linux packages are extracted portable
-          archives. Mac binaries are not guaranteed to be signed or notarized.
-          Do not treat ASR findings as automatically proven errors: listen to flagged audio.
+          **Windows ARM64:** нативной версии нет. Проверялся только загрузчик Windows x64 в эмуляции, не вся программа.
+          **Безопасность:** Mac DMG могут быть без подписи/нотаризации; не отключай защиту ОС. Независимая точность ASR, работа на каждом компьютере и условия лицензирования сторонних компонентов требуют отдельной проверки. Все найденные оговорки, ударения и звуковые импульсы нуждаются в прослушивании.
+
+          [Инструкция для Windows, Mac и Linux](https://github.com/kus142kus/AudiobookQC/blob/main/docs/Установка-в-общем-доступе.md) · [Руководство](https://github.com/kus142kus/AudiobookQC/blob/main/docs/Руководство-пользователя.md) · [FAQ](https://github.com/kus142kus/AudiobookQC/blob/main/docs/Частые-вопросы.md) · [Сообщить об ошибке](https://github.com/kus142kus/AudiobookQC/issues)
           NOTES
           # An unpublished draft is accessible by numeric ID only;
           # a tag lookup may return 404 until it becomes public.
