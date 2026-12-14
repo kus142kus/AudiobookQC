@@ -13,7 +13,6 @@ on:
       - 'requirements*.txt'
       - 'run.py'
       - '.github/workflows/build.yml'
-      - '.github/workflows/publish-core.yml'
       - '.github/workflows/publish-all-platforms.yml'
       - 'installer/**'
 
