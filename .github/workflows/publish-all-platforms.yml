@@ -14,9 +14,6 @@ on:
         description: 'Optional previously tested 40-digit source SHA for safe release recovery'
         required: false
         type: string
-  # Kept for explicit disaster recovery only. Automatic optional publication
-  # is handled by publish-verified-previews.yml after the primary core release
-  # and platform-specific offline inference tests succeed.
 
 permissions:
   contents: write
