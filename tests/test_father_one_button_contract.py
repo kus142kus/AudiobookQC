@@ -129,6 +129,13 @@ class ProductionBuildGuardContract(unittest.TestCase):
         self.assertIn('python scripts/preflight_source.py',workflow)
 
 
+class ProgressAccuracyContract(unittest.TestCase):
+    def test_not_yet_verified_must_never_look_like_zero_errors(self):
+        js=(Path(__file__).parents[1]/'web'/'app.js').read_text(encoding='utf-8')
+        self.assertIn("textContent=done?(p.high_count||0):'—'",js)
+        self.assertIn("textContent=done?(p.click_count||0):'—'",js)
+        self.assertIn('Результаты первой части ещё формируются',js)
+
 class SimpleInterfaceContract(unittest.TestCase):
     def test_one_button_no_repair_tools_or_optional_noise_journal_prompts(self):
         html=(Path(__file__).parents[1]/'web'/'index.html').read_text(encoding='utf-8')
