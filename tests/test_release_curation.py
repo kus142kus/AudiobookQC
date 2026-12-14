@@ -116,14 +116,14 @@ class ReleaseCurationTests(unittest.TestCase):
         self.assertNotIn("COMPLETE_ALL_OS_BETA_4_READY", workflow)
         self.assertNotIn("Beta 4 release is not ready", (root / 'scripts/curate_releases.py').read_text('utf-8'))
 
-    def test_live_beta7_validates_and_historic_newer_releases_are_preserved(self):
+    def test_old_numeric_betas_removed_but_future_betas_are_preserved(self):
         api = DummyAPI()
         api.old.extend([sample_release(13,'v2.0.0-beta.4'),
-                        sample_release(14,'v2.0.0-beta.5')])
+                        sample_release(14,'v2.0.0-beta.5'),\n                        sample_release(15,'v2.0.0-beta.16')])
         with patch.object(curate, "gh_api", side_effect=api):
             candidates=curate.curate("kus142kus/AudiobookQC", SHA)
-        self.assertNotIn("v2.0.0-beta.4", candidates)
-        self.assertNotIn("v2.0.0-beta.5", candidates)
+        self.assertIn("v2.0.0-beta.4", candidates)
+        self.assertIn("v2.0.0-beta.5", candidates)\n        self.assertNotIn("v2.0.0-beta.16", candidates)
         self.assertNotIn(curate.TAG, candidates)
         self.assertTrue(all(call[0]=='GET' for call in api.calls))
 
@@ -133,10 +133,10 @@ class ReleaseCurationTests(unittest.TestCase):
         build = (root / ".github/workflows/build.yml").read_text("utf-8")
         core = (root / ".github/workflows/publish-core.yml").read_text("utf-8")
         whole = (root / ".github/workflows/publish-all-platforms.yml").read_text("utf-8")
-        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.14'", installer)
-        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.14"), 2)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.14", core)
-        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.14", whole)
+        self.assertIn("RELEASE_TAG = 'v2.0.0-beta.15'", installer)
+        self.assertEqual(build.count("AQC_RELEASE_TAG: v2.0.0-beta.15"), 2)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.15", core)
+        self.assertIn("AQC_RELEASE_TAG: v2.0.0-beta.15", whole)
         self.assertNotIn("AQC_RELEASE_TAG: v2.0.0-beta.${{", build)
 
 
