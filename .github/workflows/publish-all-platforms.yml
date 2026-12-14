@@ -341,7 +341,7 @@ jobs:
               --tag "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --manifest "$manifest"
-            python scripts/stable_linux_deb.py \
+            python -m scripts.stable_linux_deb \
               --source "$RUNNER_TEMP/aqc-asset/$FILENAME" \
               --tag "$TAG" --repo "$GITHUB_REPOSITORY" --manifest "$manifest"
           else
