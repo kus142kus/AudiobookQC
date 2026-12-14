@@ -47,7 +47,29 @@ def check(root: Path = ROOT) -> str:
     if not publisher.is_file():
         raise FileNotFoundError('Missing canonical all-platform publisher workflow')
     pub = publisher.read_text(encoding='utf-8')
-    if ('AQC_RELEASE_TAG: '+tags[0] not in pub or
+    pub_tags = re.findall(r'^\s+AQC_RELEASE_TAG:\s*(\S+)\s*
+        raise ValueError('Canonical publisher must use the exact source tag and full OS matrix')
+    print('AQC_RELEASE_CONTRACT_OK', selected_tag, flush=True)
+    return selected_tag
+
+
+def main() -> None:
+    args = argparse.ArgumentParser(description='Audit release tag and optional GitHub Actions output')
+    args.add_argument('--github-output', action='store_true', help='Write verified tag into GITHUB_OUTPUT for the release job')
+    parsed = args.parse_args()
+    tag = check()
+    if parsed.github_output:
+        out = os.environ.get('GITHUB_OUTPUT')
+        if not out:
+            raise RuntimeError('GITHUB_OUTPUT unavailable: only use --github-output in a GitHub Actions step')
+        with Path(out).open('a', encoding='utf-8') as stream:
+            stream.write(f'tag={tag}\n')
+
+
+if __name__ == '__main__':
+    main()
+, pub, flags=re.M)
+    if (pub_tags != [tags[0]] or
             'AudiobookQC-Mac-Intel-PREVIEW.dmg' not in pub or
             'AQC-Linux-ARM64-PREVIEW' not in pub):
         raise ValueError('Canonical publisher must use the exact source tag and full OS matrix')
