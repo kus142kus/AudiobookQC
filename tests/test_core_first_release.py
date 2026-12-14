@@ -33,7 +33,7 @@ class StableReleaseAutomationTests(unittest.TestCase):
         self.assertIn('scripts/release_draft_api.py ensure',text)
         self.assertIn('scripts/release_draft_api.py upload',text)
         self.assertIn('scripts/release_draft_api.py publish',text)
-        self.assertIn('scripts/stable_linux_deb.py',text)
+        self.assertIn('scripts.stable_linux_deb',text)
         self.assertIn('AQC-Linux-x64-PREVIEW',text)
         self.assertIn('AQC-Linux-ARM64-PREVIEW',text)
         self.assertIn('AQC-Mac-Intel-PREVIEW',text)
