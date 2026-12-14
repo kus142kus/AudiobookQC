@@ -181,6 +181,20 @@ def _verify_word_export() -> None:
     _stage("AUDIOBOOK_QC_WORD_REPORT_EXPORT_OK")
 
 
+def _verify_macos_idle_sleep() -> None:
+    """Verify IOKit inside the packaged binary, not only in source tests."""
+    if sys.platform != "darwin":
+        return
+    from audiobook_qc.sleep_guard import MacIdleSleepGuard
+    guard = MacIdleSleepGuard()
+    try:
+        if not guard.acquire() or guard._handle is None:
+            raise RuntimeError("Bundled macOS idle-sleep assertion was not activated")
+    finally:
+        guard.release()
+    _stage("AUDIOBOOK_QC_FROZEN_MAC_SLEEP_GUARD_OK")
+
+
 def self_test() -> None:
     """Fast, bounded bundle integrity check. Does NOT load both ASR models."""
     offline_environment()
@@ -204,6 +218,9 @@ def self_test() -> None:
     from audiobook_qc.desktop_web import bundled_html
     html = bundled_html()
     assert "id=\"projectView\"" in html, "Desktop WebView interface missing"
+    for picker in ('pickFolder', 'pickAudio', 'pickText'):
+        assert f'id="{picker}"' in html, f"Source file selector missing: {picker}"
+    _verify_macos_idle_sleep()
     _verify_word_export()
     _stage("AUDIOBOOK_QC_OFFLINE_BUNDLE_OK")
 

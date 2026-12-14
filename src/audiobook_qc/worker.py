@@ -601,7 +601,15 @@ def start(pid: str):
         ACTIVE.add(pid)
         STOP_FLAGS[pid] = threading.Event()
     thread = threading.Thread(target=model_worker, args=(pid,), daemon=True, name=f"job-{pid[:8]}")
-    thread.start()
+    try:
+        thread.start()
+    except BaseException:
+        # Failure creating the native thread must never reserve ACTIVE forever:
+        # otherwise every later project is erroneously blocked as 'busy'.
+        with STATE_LOCK:
+            ACTIVE.discard(pid)
+            STOP_FLAGS.pop(pid, None)
+        raise
 
 
 def pause(pid: str):

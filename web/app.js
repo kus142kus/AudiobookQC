@@ -37,14 +37,19 @@ function renderProject(p){
    ? `⚠ Автоматический поиск звуковых меток в этой записи недостаточно надёжен. Массовые похожие на речь сигналы исключены из списка исправлений. `
    : '';
  $('verificationCoverage').textContent=clickWarning+(p.alignment_incomplete?`⚠ Не удалось надёжно сопоставить ${p.alignment_incomplete} участок(ов) с рукописью. Проверьте отмеченные места. `:'')+(p.status==='completed'?'Проверка завершена. В Word — основные места для исправления, а не все догадки программы.':'Проверяем запись и сопоставляем озвучку с текстом.');
- $('issueCount').textContent=p.click_count||0;$('priorityCount').textContent=p.high_count;
+ // No completed part yet: "0 errors" is misleading while independent
+ // verification is still running. Show unknown until the first Word is ready.
+ $('issueCount').textContent=done?(p.click_count||0):'—';
+ $('priorityCount').textContent=done?(p.high_count||0):'—';
  $('resumeBtn').disabled=isRunning(p.status)||p.status==='completed';$('pauseBtn').disabled=!isRunning(p.status);
  $('finalReportBtn').classList.toggle('hidden',p.status!=='completed');
  $('partsGrid').innerHTML=p.parts.map(part=>`<div class="part"><div><strong>Часть ${part.index} · ${esc(part.start)}–${esc(part.end)}</strong><small class="${part.status==='done'?'state-ready':part.status==='running'?'state-progress':''}">${part.status==='done'?'✓ Готов Word-отчёт':part.status==='running'?'◷ Обрабатывается':'Ожидает проверки'}</small></div>${part.status==='done'?`<button class="btn secondary" data-report="${part.index}">↓ Word</button>`:''}</div>`).join('');
  renderIssues(p.issues);main.scrollTop=scroll;
 }
 function renderIssues(issues){
- if(!issues.length){$('issues').innerHTML='<div class="empty">Важных замечаний пока не найдено. Это не гарантирует, что ошибок нет.</div>';$('issuePager').classList.add('hidden');}
+ if(!issues.length){const hasReadyPart=state.project?.parts?.some(x=>x.status==='done');
+  $('issues').innerHTML='<div class="empty">'+(hasReadyPart?'В готовых частях значимых замечаний не найдено. Это не гарантирует отсутствие ошибок.':'Результаты первой части ещё формируются. Список появится после распознавания и независимой проверки.')+'</div>';
+  $('issuePager').classList.add('hidden');}
  else{
  const per=35,totalPages=Math.ceil(issues.length/per);state.page=Math.min(state.page,totalPages-1);
  $('issues').innerHTML=issues.slice(state.page*per,(state.page+1)*per).map(x=>`<button class="issue ${state.selected===x.id?'selected':''}" data-issue="${esc(x.id)}"><span class="issue-time">${esc(x.time)}</span><span class="kind ${esc(x.kind)}">${esc(labels[x.kind]||x.kind)}</span><span class="issue-text" title="${esc(x.spoken)}">${esc(x.spoken||'—')}</span><span class="issue-text" title="${esc(x.expected)}">${esc(x.expected||'—')}</span><span class="issue-arrow">›</span></button>`).join('');
