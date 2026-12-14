@@ -14,9 +14,11 @@ class PublicDownloadsTests(unittest.TestCase):
         self.assertNotIn('<a class="logo" href="./">', PAGE)
 
     def test_all_version_statuses_match_single_public_release(self):
-        self.assertIn("const expectedTag='v2.0.0-beta.9';", PAGE)
+        self.assertIn('const core=available.find(coreReady)||null;', PAGE)
+        self.assertNotIn('const expectedTag=', PAGE)
+        self.assertNotIn('const previousTag=', PAGE)
         self.assertNotIn("Beta 1", PAGE)
-        self.assertIn("версия 2.0 Beta 8", PAGE)
+        self.assertIn("версия 2.0 Beta", PAGE)
         self.assertIn("Проверенный комплект пока недоступен", PAGE)
 
     def test_readme_has_direct_release_link_not_duplicate_page_button(self):

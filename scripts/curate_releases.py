@@ -38,7 +38,7 @@ def _installer_release_tag() -> str:
 
 TAG = _installer_release_tag()
 BETA_NUMBER = TAG.rsplit(".", 1)[-1]
-TITLE = f"AudiobookQC 2.0 Beta {BETA_NUMBER} — Mac (M1–M4) и Windows x64"
+TITLE = f"AudiobookQC 2.0 Beta {BETA_NUMBER} — macOS, Windows и Linux"
 REQUIRED = (
     "AQC-Setup.exe", "AQC-Setup.exe.sha256",
     "AQC-Model.zip", "AQC-Model.zip.sha256",
@@ -49,7 +49,7 @@ REQUIRED = (
 OBSOLETE = re.compile(
     r"^(?:v1\.0\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
-    r"v2\.0\.0-beta\.(?:1|2|3|[0-9a-f]{40}))$"
+    r"v2\.0\.0-beta\.(?:[1-9][0-9]*|[0-9a-f]{40}))$"
 )
 NOTES = f"""# AudiobookQC 2.0 Beta {BETA_NUMBER} — проверка озвучки аудиокниг
 
@@ -124,7 +124,9 @@ def removable_releases(releases: list[dict], protected_id: int) -> list[dict]:
         if (item.get("id") != protected_id
                 and item.get("draft") is False
                 and item.get("prerelease") is True
-                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)):
+                and isinstance(tag, str) and OBSOLETE.fullmatch(tag)
+                and (not re.fullmatch(r"v2\.0\.0-beta\.[1-9][0-9]*", tag)
+                     or int(tag.rsplit(".", 1)[-1]) < int(BETA_NUMBER))):
             selected.append(item)
     return selected
 

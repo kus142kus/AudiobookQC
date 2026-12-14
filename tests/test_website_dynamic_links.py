@@ -8,9 +8,6 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 PAGE=ROOT/'docs/index.html'
-TAG='v2.0.0-beta.9'
-
-
 class WebsiteDownloadTests(unittest.TestCase):
     def script(self):
         html=PAGE.read_text(encoding='utf-8')
@@ -22,8 +19,8 @@ class WebsiteDownloadTests(unittest.TestCase):
         js=self.script()
         for required in ("releases?per_page=30", "AQC-Model.zip",
                          "validAsset(", "release.draft", "model.name+'.sha256'",
-                         "const expectedTag='"+TAG+"'",
-                         "const previousTag='v2.0.0-beta.7'",
+                         "const core=available.find(coreReady)||null;",
+                         "Number(b.tag_name.split('.').pop())-Number(a.tag_name.split('.').pop())",
                          "compatible(r,'mac')&&compatible(r,'windows')",
                          "available.find(coreReady)", "available.find(r=>compatible(r,id))",
                          "archive+String(i+1).padStart(2,'0')"):
