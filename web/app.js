@@ -19,6 +19,11 @@ function renderSidebar(){
 async function refreshProjects(){try{state.projects=await invoke('get_projects');renderSidebar()}catch(e){notify(e.message||e)}}
 async function openProject(id){state.id=id;state.selected=null;state.page=0;state.clip=null;show('project');await refreshProject();}
 async function refreshProject(){if(!state.id)return;try{const p=await invoke('get_project',state.id,false); if(state.id!==p.id)return;state.project=p;renderProject(p)}catch(e){notify(e.message||e)}}
+function coverageText(p){
+ const click=p.click_detector_unreliable ? '⚠ Автоматический поиск звуковых меток в этой записи недостаточно надёжен. Массовые похожие на речь сигналы исключены из списка исправлений. ' : '';
+ const alignment=p.alignment_incomplete ? '⚠ Не удалось надёжно сопоставить '+p.alignment_incomplete+' участок(ов) с рукописью. Проверьте отмеченные места. ' : '';
+ return click+alignment+(p.status==='completed'?'Проверка завершена. В Word — основные места для исправления, а не все догадки программы.':'Проверяем запись и сопоставляем озвучку с текстом.');
+}
 function renderProject(p){
  const main=$('main'),scroll=main.scrollTop;
  $('projectTitle').textContent=p.name;
@@ -33,10 +38,7 @@ function renderProject(p){
  const done=p.parts.filter(x=>x.status==='done').length;
  $('progressParts').textContent=`${done} / ${p.parts.length} частей`;
  $('readyParts').textContent=`${done}/${p.parts.length}`;
- const clickWarning=p.click_detector_unreliable
-   ? `⚠ Автоматический поиск звуковых меток в этой записи недостаточно надёжен. Массовые похожие на речь сигналы исключены из списка исправлений. `
-   : '';
- $('verificationCoverage').textContent=clickWarning+(p.alignment_incomplete?`⚠ Не удалось надёжно сопоставить ${p.alignment_incomplete} участок(ов) с рукописью. Проверьте отмеченные места. `:'')+(p.status==='completed'?'Проверка завершена. В Word — основные места для исправления, а не все догадки программы.':'Проверяем запись и сопоставляем озвучку с текстом.');
+ $('verificationCoverage').textContent=coverageText(p);
  // No completed part yet: "0 errors" is misleading while independent
  // verification is still running. Show unknown until the first Word is ready.
  $('issueCount').textContent=done?(p.click_count||0):'—';
