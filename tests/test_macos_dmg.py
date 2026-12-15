@@ -217,6 +217,60 @@ class DmgRobustnessTests(unittest.TestCase):
             self.assertTrue(image.is_file())
             self.assertFalse((root/'AudiobookQC-Mac.pending.dmg').exists())
 
+    def test_small_valid_dmg_keeps_one_fast_udzo_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app = fake_app(root)
+            image = root/'AudiobookQC-Mac.dmg'
+            formats=[]
+            def runner(args, **kwargs):
+                formats.append(args[args.index('-format')+1])
+                udif_file(Path(args[-1]))
+                return subprocess.CompletedProcess(args,0,'OK','')
+            with patch.object(dmg,'run_hdiutil',side_effect=runner):
+                dmg.package_app(app,image)
+            self.assertEqual(formats,['UDZO'])
+
+    def test_nearly_full_dmg_uses_stronger_lossless_format(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            app=fake_app(root)
+            image=root/'AudiobookQC-Mac.dmg'
+            formats=[]
+            def runner(args, **kwargs):
+                fmt=args[args.index('-format')+1]
+                formats.append(fmt)
+                size=4800 if fmt=='UDZO' else 3400
+                udif_file(Path(args[-1]),b'A'*(size-1028))
+                return subprocess.CompletedProcess(args,0,'OK','')
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
+                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \\
+                 patch.object(dmg,'PREFERRED_HEADROOM',1000):
+                dmg.package_app(app,image)
+            self.assertEqual(formats,['UDZO','ULFO'])
+            self.assertEqual(image.stat().st_size,3400)
+
+    def test_failure_of_optional_recompression_keeps_existing_valid_dmg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            app=fake_app(root)
+            image=root/'AudiobookQC-Mac.dmg'
+            formats=[]
+            def runner(args, **kwargs):
+                fmt=args[args.index('-format')+1]
+                formats.append(fmt)
+                if fmt!='UDZO':
+                    raise dmg.DiskImageError('Compression method unavailable')
+                udif_file(Path(args[-1]),b'A'*(4800-1028))
+                return subprocess.CompletedProcess(args,0,'OK','')
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
+                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \\
+                 patch.object(dmg,'PREFERRED_HEADROOM',1000):
+                dmg.package_app(app,image)
+            self.assertEqual(formats,['UDZO','ULFO','ULMO'])
+            self.assertEqual(image.stat().st_size,4800)
+            self.assertFalse((root/'AudiobookQC-Mac.pending.dmg').exists())
+
     def test_package_never_publishes_failed_partial_image(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
