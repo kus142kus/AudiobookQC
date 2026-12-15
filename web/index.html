@@ -8,25 +8,25 @@
   <aside class="sidebar">
     <div class="brand"><div class="logo">◈</div><div><strong>Audiobook QC</strong><small>2.0 · проверка озвучки локально</small></div></div>
     <button id="newNav" class="nav active"><span class="nav-symbol">＋</span> Новая проверка</button>
-    <div class="section-label">МОИ ПРОЕКТЫ <span id="projectCount"></span></div>
+    <div class="section-label">Мои проекты <span id="projectCount"></span></div>
     <div class="project-scroll" id="projectList"><div class="small-muted">Загрузка проектов…</div></div>
     <div class="sidebar-footer"><span class="dot green"></span> Автономный режим<br><small>Аудио и рукописи остаются на устройстве</small></div>
   </aside>
   <main id="main" class="main">
-    <header class="topbar"><div><span class="top-meta">КОРРЕКТОР АУДИОКНИГ</span></div><div class="offline-badge"><span class="dot green"></span> Без интернета и облака</div></header>
+    <header class="topbar"><div><span class="top-meta">Проверка аудиокниг</span></div><div class="offline-badge"><span class="dot green"></span> Без интернета и облака</div></header>
     <section id="newView" class="content">
-      <div class="eyebrow">НОВЫЙ ПРОЕКТ</div><h1>Проверка озвучки</h1>
+      <div class="eyebrow">Новый проект</div><h1>Проверка озвучки</h1>
       <p class="lead">Выбери папку с двумя файлами либо укажи аудиозапись и рукопись по отдельности — они могут находиться в разных папках. Программа подготовит короткий Word с важными замечаниями и таймкодами.</p>
       <div class="card upload-card">
         <h2>Исходные материалы</h2><p class="muted small">Файлы не отправляются в интернет</p>
-        <div class="folder-choice"><button id="pickFolder" class="btn primary" type="button">📁 Выбрать папку с двумя файлами</button><span class="muted small">Или выбери каждый файл отдельно ниже. Если в папке больше двух файлов, используй отдельные кнопки.</span></div>
+        <div class="folder-choice"><button id="pickFolder" class="btn primary" type="button">Выбрать папку с двумя файлами</button><span class="muted small">Или выбери каждый файл отдельно ниже. Если в папке больше двух файлов, используй отдельные кнопки.</span></div>
         <div class="file-field"><div class="file-icon">♫</div><div class="file-text"><b>Аудиозапись</b><span id="audioLabel" title="">MP3, WAV, M4A и другие форматы</span></div><button id="pickAudio" class="btn secondary" type="button">Выбрать аудио</button></div>
         <div class="file-field"><div class="file-icon doc">▤</div><div class="file-text"><b>Рукопись</b><span id="textLabel" title="">DOCX или TXT</span></div><button id="pickText" class="btn secondary" type="button">Выбрать текст</button></div>
         <div class="form-footer"><p class="muted small">Максимальная проверка двумя независимыми речевыми моделями и отдельная акустическая диагностика. Word по каждой 20-минутной части.</p><button id="createBtn" class="btn primary large">Начать проверку <span>→</span></button></div>
       </div>
     </section>
     <section id="projectView" class="content hidden">
-      <div class="eyebrow" id="projectEyebrow">ПРОЕКТ</div>
+      <div class="eyebrow" id="projectEyebrow">Проект</div>
       <div class="heading-row"><div><h1 id="projectTitle">Аудиокнига</h1><p id="projectSubtitle" class="muted">—</p></div><span id="statusBadge" class="status-pill">Готово</span></div>
       <div class="card progress-card">
         <div class="card-heading"><div><h2 id="progressTitle">Ход проверки</h2><p id="progressMessage" class="muted small">—</p></div><strong id="progressPercent" class="percent">0%</strong></div>
