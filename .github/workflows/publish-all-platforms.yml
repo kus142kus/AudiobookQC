@@ -79,6 +79,21 @@ jobs:
                       stream.write(f'AudiobookQC release skipped: {reason}\\n')
               raise SystemExit(0)
 
+          # Public versions are immutable. Changes to main require a version
+          # bump, never replacement of verified v2.0.0 binaries or metadata.
+          from scripts.build_installer import RELEASE_TAG
+          p = subprocess.run(['gh','api',f'repos/{repo}/releases/tags/{RELEASE_TAG}'],
+                             capture_output=True,text=True)
+          if p.returncode == 0:
+              existing = json.loads(p.stdout)
+              if existing.get('draft') is False:
+                  skip_old_or_incomplete(
+                      f'{RELEASE_TAG} already public at '
+                      f'{str(existing.get("target_commitish",""))[:12]}; '
+                      'bump RELEASE_TAG for a future binary release')
+          elif '404' not in p.stderr:
+              raise RuntimeError('Cannot safely check public release: '+p.stderr[-1200:])
+
           if auto and requested_sha != actual_main_sha:
               skip_old_or_incomplete(
                   f'old workflow SHA {requested_sha[:12]}; current main {actual_main_sha[:12]}')
