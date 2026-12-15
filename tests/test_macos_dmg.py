@@ -243,8 +243,8 @@ class DmgRobustnessTests(unittest.TestCase):
                 size=4800 if fmt=='UDZO' else 3400
                 udif_file(Path(args[-1]),b'A'*(size-1028))
                 return subprocess.CompletedProcess(args,0,'OK','')
-            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
-                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \\
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \
+                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \
                  patch.object(dmg,'PREFERRED_HEADROOM',1000):
                 dmg.package_app(app,image)
             self.assertEqual(formats,['UDZO','ULFO'])
@@ -263,8 +263,8 @@ class DmgRobustnessTests(unittest.TestCase):
                     raise dmg.DiskImageError('Compression method unavailable')
                 udif_file(Path(args[-1]),b'A'*(4800-1028))
                 return subprocess.CompletedProcess(args,0,'OK','')
-            with patch.object(dmg,'run_hdiutil',side_effect=runner), \\
-                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \\
+            with patch.object(dmg,'run_hdiutil',side_effect=runner), \
+                 patch.object(dmg,'MAX_RELEASE_BYTES',5000), \
                  patch.object(dmg,'PREFERRED_HEADROOM',1000):
                 dmg.package_app(app,image)
             self.assertEqual(formats,['UDZO','ULFO','ULMO'])
