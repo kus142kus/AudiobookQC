@@ -1,0 +1,103 @@
+name: AudiobookQC - browser E2E and JS structural audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'docs/**'
+      - 'scripts/browser_smoke.cjs'
+      - 'scripts/benchmark_readings.py'
+      - 'examples/accuracy/**'
+      - '.github/workflows/browser-and-structural-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aqc-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Chromium end-to-end (site + mocked native UI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install reviewed Playwright runtime on disposable runner
+        run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - name: Install actual headless Chromium and Linux native dependencies
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Exercise downloaded-file links, mobile layout and desktop actions
+        run: node scripts/browser_smoke.cjs
+      - name: Archive browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aqc-browser-screenshots
+          path: output/playwright/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  structural:
+    name: StopSlop JS audit (report, no automatic deletions)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin reviewed StopSlop analyzer
+        run: npm install --no-save --ignore-scripts stopslop@3.1.1
+      - name: Run actual StopSlop structural audit
+        shell: bash
+        run: |
+          set -o pipefail
+          set +e
+          npx --no-install stopslop . --details 2>&1 | tee stopslop-report.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "STOP_SLOP_EXIT=$rc" | tee -a stopslop-report.txt
+          if [ "$rc" -eq 2 ]; then
+            echo "StopSlop analyzer failed to run; see report" >&2
+            exit 2
+          fi
+          # Exit 1 means actionable findings, NOT that the analyzer failed.
+          # Review all findings before deleting dynamically loaded JS files.
+          if [ "$rc" -eq 1 ]; then
+            echo "StopSlop findings require review; no automatic deletion."
+          fi
+      - name: Archive exact structural findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aqc-stopslop-report
+          path: stopslop-report.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  accuracy-fixtures:
+    name: Editorial benchmark, SYNTHETIC sample (not ASR accuracy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Independently score the labelled demo, without ASR or real personal audio
+        shell: bash
+        run: |
+          python scripts/benchmark_readings.py --truth examples/accuracy/truth.csv --findings examples/accuracy/findings.csv --duration-hours 0.25 --tolerance 5 --output accuracy-example.json
+          python -m unittest discover -s tests -p 'test_editorial_benchmark.py' -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aqc-synthetic-benchmark
+          path: accuracy-example.json
+          retention-days: 7
