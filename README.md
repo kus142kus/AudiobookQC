@@ -6,16 +6,16 @@
 
 **[Официальные выпуски GitHub](https://github.com/kus142kus/AudiobookQC/releases)** · [Страница выбора версии по ОС](https://kus142kus.github.io/AudiobookQC/#downloads) · [Инструкция по установке](docs/Установка-в-общем-доступе.md)
 
-**Важно о доступности:** в исходниках подготовлена версия 2.0.0, но это не означает, что опубликованы все её установщики. Ориентируйся на **фактически опубликованный выпуск и его список Assets**. Если 2.0.0 отсутствует, установка из него ещё недоступна; доступная Beta 15 является отдельной предварительной версией. Не скачивай архив «Source code» вместо приложения. На странице выбора по ОС ссылки на неполный стабильный выпуск остаются неактивными.
+**Стабильная версия — [AudiobookQC v2.0.0](https://github.com/kus142kus/AudiobookQC/releases/tag/v2.0.0)**, опубликована 14 декабря 2026 года. Все пять платформенных пакетов и их SHA-256 находятся в разделе **Assets**. Скачивай только проверенные файлы выпуска, а не «Source code» или временные GitHub Actions Artifacts. Перед установкой проверь наличие нужного файла.
 
 | Компьютер | Файл из одного опубликованного выпуска |
 | --- | --- |
 | **Windows 10/11 x64 (Intel/AMD)** | AQC-Setup.exe; модель AQC-Model.zip установщик скачивает сам |
 | **Mac Apple Silicon (M1–M5)** | AudiobookQC-Mac.dmg |
-| **Mac Intel** | AudiobookQC-Mac-Intel.dmg, если включён в выпуск |
-| **Linux x64 (Ubuntu/Debian)** | AudiobookQC-Linux-x64-Setup.deb, если опубликован |
-| **Linux ARM64 (Ubuntu/Debian)** | AudiobookQC-Linux-ARM64-Setup.deb, если опубликован |
-| **Другие Linux той же архитектуры** | Соответствующий AudiobookQC-Linux-x64-INSTALL.sh или AudiobookQC-Linux-ARM64-INSTALL.sh, если опубликован |
+| **Mac Intel** | AudiobookQC-Mac-Intel.dmg |
+| **Linux x64 (Ubuntu/Debian)** | AudiobookQC-Linux-x64-Setup.deb |
+| **Linux ARM64 (Ubuntu/Debian)** | AudiobookQC-Linux-ARM64-Setup.deb |
+| **Другие Linux той же архитектуры** | Соответствующий AudiobookQC-Linux-x64-INSTALL.sh или AudiobookQC-Linux-ARM64-INSTALL.sh |
 | **Windows ARM64** | Нативный установщик не выпущен. Проба запуска x64-загрузчика в эмуляции не подтверждает работу приложения |
 
 **Не путай сборку и выпуск.** Зелёная проверка исходников и наличие файла в GitHub Actions ещё не означают, что этот установщик прошёл весь путь публикации и доступен обычному пользователю. Текущий статус сборок: [GitHub Actions](https://github.com/kus142kus/AudiobookQC/actions).

@@ -21,6 +21,7 @@ import tempfile
 import time
 
 MAX_RELEASE_BYTES = 2 * 1024**3
+PREFERRED_HEADROOM = 64 * 1024**2  # 64 MiB free for future bundled dependency growth
 TRANSIENT_MESSAGES = (
     'resource temporarily unavailable', 'resource busy',
     'device busy', 'resource is busy',
@@ -202,13 +203,11 @@ def package_app(app: Path, image: Path) -> Path:
     pending.unlink(missing_ok=True)
     image.unlink(missing_ok=True)
     try:
-        # Preserve the established UDZO format for the normal Apple Silicon build.
-        # For the optional Intel preview, the PyTorch bundle can exceed GitHub's
-        # per-asset limit. Repack the SAME unmodified app with progressively
-        # stronger macOS-native compression; never remove models or resources.
-        # ULFO (LZFSE) works on OS X 10.11+, ULMO (LZMA) on macOS 10.15+.
-        # Neither format changes the installed application's bytes.
+        # Recompress only when the default UDZO is too close to GitHub's 2 GiB
+        # limit. Preserve a valid previous candidate if a stronger format fails.
+        # ULFO is supported since OS X 10.11; ULMO since macOS 10.15.
         oversized = []
+        selected = None
         for fmt in ('UDZO', 'ULFO', 'ULMO'):
             pending.unlink(missing_ok=True)
             try:
@@ -226,12 +225,20 @@ def package_app(app: Path, image: Path) -> Path:
             print(f'AQC_DMG_COMPRESSION_RESULT {fmt}: '
                   f'{size / 1024**2:.1f} MiB', flush=True)
             if size < MAX_RELEASE_BYTES:
-                os.replace(pending, image)
-                print(f'AQC_DMG_COMPRESSION_SELECTED {fmt}', flush=True)
-                break
-            oversized.append(f'{fmt}: {size / 1024**2:.1f} MiB')
-            pending.unlink(missing_ok=True)
-        else:
+                if not image.exists() or size < image.stat().st_size:
+                    os.replace(pending, image)
+                    selected = fmt
+                    print(f'AQC_DMG_COMPRESSION_SELECTED {fmt}', flush=True)
+                else:
+                    pending.unlink(missing_ok=True)
+                if image.stat().st_size <= MAX_RELEASE_BYTES - PREFERRED_HEADROOM:
+                    break
+                print('AQC_DMG_HEADROOM_LOW: retry stronger lossless compression',
+                      flush=True)
+            else:
+                oversized.append(f'{fmt}: {size / 1024**2:.1f} MiB')
+                pending.unlink(missing_ok=True)
+        if not image.exists():
             detail = '; '.join(oversized)
             large = sorted(
                 ((entry.stat().st_size, entry.relative_to(stage))
@@ -244,6 +251,11 @@ def package_app(app: Path, image: Path) -> Path:
                 'No lossless DMG compression format fits the GitHub Releases '
                 '2 GiB per-file limit. The original app is intact in dmg-root. '
                 f'Attempts: {detail}')
+        if image.stat().st_size > MAX_RELEASE_BYTES - PREFERRED_HEADROOM:
+            print(f'AQC_DMG_HEADROOM_WARNING: only '
+                  f'{(MAX_RELEASE_BYTES-image.stat().st_size)/1024**2:.1f} MiB '
+                  f'remaining after {selected}; reduce the next binary before release',
+                  flush=True)
     finally:
         pending.unlink(missing_ok=True)
     print(f'AQC_DMG_CREATED {image} ({image.stat().st_size / 1024**2:.1f} MiB)',

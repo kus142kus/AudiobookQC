@@ -6,9 +6,9 @@
 
 ## Download and release status
 
-**A source version labelled 2.0.0 is not proof of a published stable binary release.** Only download a file that appears in the **Assets section of an actual published [GitHub Release](https://github.com/kus142kus/AudiobookQC/releases)**. Until a complete 2.0.0 release exists, older Beta 15 remains a separate prerelease. The OS chooser intentionally disables links for unavailable stable packages. [Build status](https://github.com/kus142kus/AudiobookQC/actions).
+**Current stable release: [AudiobookQC v2.0.0](https://github.com/kus142kus/AudiobookQC/releases/tag/v2.0.0)**, published December 14, 2026. All five platform packages and SHA-256 checksum files are listed under Assets. Download only those files, not a source archive or temporary GitHub Actions artifact. [Build history](https://github.com/kus142kus/AudiobookQC/actions).
 
-| System / architecture | Asset name, if actually published |
+| System / architecture | Stable v2.0.0 asset |
 | --- | --- |
 | Windows 10/11 x64 (Intel/AMD) | AQC-Setup.exe (automatically downloads its matching AQC-Model.zip) |
 | macOS Apple Silicon (M1–M5) | AudiobookQC-Mac.dmg |
@@ -18,7 +18,7 @@
 | Other supported Linux distributions | AudiobookQC-Linux-x64-INSTALL.sh or AudiobookQC-Linux-ARM64-INSTALL.sh |
 | Windows ARM64 | No verified native app; x64 installer emulation smoke test is not a full app compatibility test |
 
-Linux and Intel macOS builds require native CI verification and actual release assets; user-device coverage is still limited. macOS packages may be unsigned or not notarized. Do not disable your operating system's protection to install the application.
+Linux and Intel macOS native builds passed CI, but not every individual user device has been tested. macOS packages may be unsigned or not notarized. Do not disable your operating system's protection to install the application.
 
 ## Get started
 

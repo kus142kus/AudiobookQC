@@ -1,8 +1,7 @@
-"""Safely curate the public AudiobookQC release page after a FULL verified build.
+"""Safely curate old prereleases only after the entire public stable OS release.
 
-No deletion is permitted until the new short-tagged Mac+Windows release is
-published, matches the current main SHA, and contains all six checksum-bearing
-assets. Run locally without --apply for a read-only preview.
+Never modify the verified release notes: those are produced by the atomic
+publisher and contain up-to-date install details and support URLs.
 """
 from __future__ import annotations
 
@@ -45,31 +44,6 @@ OBSOLETE = re.compile(
     r"v1\.1\.0-rc(?:\.[A-Za-z0-9.-]+)?|"
     r"v2\.0\.0-beta\.(?:[1-9][0-9]*|[0-9a-f]{40}))$"
 )
-NOTES = """# AudiobookQC 2.0.0 — офлайн-проверка озвучки аудиокниг
-
-Полный релиз для Windows x64, macOS Apple Silicon и Intel, Linux x64 и ARM64.
-Пакеты собраны и проверены на нативных машинах GitHub Actions с одинаковым
-исходным коммитом. Результаты распознавания не являются доказанными ошибками:
-каждое замечание нужно прослушивать. Независимый замер точности на всех реальных
-аудиокнигах и тесты на компьютерах всех пользователей не выполнены.
-
-### Установочные файлы
-- **Windows x64:** AQC-Setup.exe. Во время установки с проверкой SHA-256
-  автоматически загружается AQC-Model.zip из этого же релиза.
-- **Mac Apple Silicon:** AudiobookQC-Mac.dmg.
-- **Mac Intel:** AudiobookQC-Mac-Intel.dmg.
-- **Ubuntu/Debian x64 или ARM64:** соответствующий
-  AudiobookQC-Linux-*-Setup.deb. При первом запуске потребуется загрузка
-  проверенного архива с моделями (~3 ГБ).
-- **Другие дистрибутивы Linux:** соответствующий
-  AudiobookQC-Linux-*-INSTALL.sh, который проверяет хэши загружаемых частей.
-- **Windows ARM64:** нативного дистрибутива нет. Запуск x64 установщика через
-  эмуляцию не означает полноценную поддержку приложения.
-
-Mac DMG может не иметь Apple Developer ID и нотариализации. Не отключайте
-системную защиту ради установки; проверяйте источник и целостность скачивания.
-"""
-
 
 
 def gh_api(repo: str, suffix: str, *, method: str = "GET",
@@ -151,7 +125,7 @@ def curate(repo: str, sha: str, apply: bool = False) -> list[str]:
         return [r["tag_name"] for r in old]
     # Keep the new public release intact first; never overwrite any binary.
     gh_api(repo, f"releases/{current_release['id']}", method="PATCH",
-           fields={"name": TITLE, "body": NOTES})
+           fields={"name": TITLE})
     revised = gh_api(repo, f"releases/{current_release['id']}")
     validate_live_release(revised, sha)
     if revised.get("name") != TITLE:

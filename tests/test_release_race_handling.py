@@ -36,6 +36,13 @@ requested=os.environ['REQUEST_SHA']
 case=os.environ['FAKE_CASE']
 if url.endswith('/commits/main'):
     result={'sha':main}
+elif url.endswith('/releases/tags/v2.0.0'):
+    if case=='published':
+        result={'tag_name':'v2.0.0','draft':False,'prerelease':False,
+                'target_commitish':requested}
+    else:
+        print('HTTP 404 Not Found',file=sys.stderr)
+        sys.exit(1)
 elif 'actions/workflows/' in url and 'status=success' in url:
     workflow='build.yml' if '/build.yml/' in url else 'platform-matrix-preview.yml'
     if case=='matched':
@@ -110,6 +117,13 @@ class AutomaticReleaseRaceTests(unittest.TestCase):
         self.assertIn('source_sha='+SOURCE,output)
         self.assertIn('core_run_id=41',output)
         self.assertIn('preview_run_id=42',output)
+
+    def test_published_stable_tag_is_immutable_on_new_main_commit(self):
+        proc, output=self.execute(request=SOURCE,main=SOURCE,case='published')
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        self.assertIn('already public',proc.stdout)
+        self.assertIn('bump RELEASE_TAG',proc.stdout)
+        self.assertEqual(output,'')
 
     def test_publisher_runs_automatically_after_both_verified_build_types(self):
         doc=yaml.load(WORKFLOW.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
