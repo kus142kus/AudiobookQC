@@ -23,7 +23,7 @@ function renderProject(p){
  const main=$('main'),scroll=main.scrollTop;
  $('projectTitle').textContent=p.name;
  $('projectSubtitle').textContent=`Текст: ${p.text_name} · ${p.duration_label}`;
- $('projectEyebrow').textContent='ПРОВЕРКА';
+ $('projectEyebrow').textContent='Проверка';
  $('statusBadge').textContent=statuses[p.status]||p.status;
  $('progressTitle').textContent=p.status==='completed'?(p.alignment_incomplete?'Анализ завершён — есть непроверенные участки':'Анализ завершён'):p.status==='paused'?'Проверка приостановлена':'Ход проверки';
  $('progressMessage').textContent=p.message||'—';
