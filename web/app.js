@@ -18,7 +18,7 @@ function renderSidebar(){
 }
 async function refreshProjects(){try{state.projects=await invoke('get_projects');renderSidebar()}catch(e){notify(e.message||e)}}
 async function openProject(id){state.id=id;state.selected=null;state.page=0;state.clip=null;show('project');await refreshProject();}
-async function refreshProject(){if(!state.id||state.busy)return;try{const p=await invoke('get_project',state.id,false); if(state.id!==p.id)return;state.project=p;renderProject(p)}catch(e){notify(e.message||e)}}
+async function refreshProject(){if(!state.id)return;try{const p=await invoke('get_project',state.id,false); if(state.id!==p.id)return;state.project=p;renderProject(p)}catch(e){notify(e.message||e)}}
 function renderProject(p){
  const main=$('main'),scroll=main.scrollTop;
  $('projectTitle').textContent=p.name;
